@@ -1,0 +1,8 @@
+body {
+  margin: 0;
+  padding: var(--eia-space-4);
+  background: var(--eia-color-bg);
+  color: var(--eia-color-text);
+  font-family: var(--eia-font-family);
+  font-size: var(--eia-font-size-md);
+}

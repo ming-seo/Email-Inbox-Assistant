@@ -1,0 +1,38 @@
+/* 공통 UI 토큰. 기능 코드에서는 색·글꼴·간격을 하드코딩하지 말고 이 변수를 쓴다.
+   TODO(조민서): P5 디지털 프로토타입 값으로 교체 */
+:root,
+:host {
+  --eia-font-family: 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif;
+  --eia-font-size-sm: 12px;
+  --eia-font-size-md: 14px;
+  --eia-font-size-lg: 16px;
+  --eia-font-weight-bold: 600;
+
+  --eia-space-1: 4px;
+  --eia-space-2: 8px;
+  --eia-space-3: 12px;
+  --eia-space-4: 16px;
+  --eia-space-6: 24px;
+
+  --eia-radius-sm: 4px;
+  --eia-radius-md: 8px;
+  --eia-radius-pill: 999px;
+
+  --eia-color-bg: #ffffff;
+  --eia-color-surface: #f5f6f8;
+  --eia-color-border: #dfe1e6;
+  --eia-color-text: #1f2328;
+  --eia-color-text-muted: #5f6672;
+  --eia-color-primary: #0f6cbd;
+  --eia-color-primary-text: #ffffff;
+
+  --eia-color-priority-high: #c4314b;
+  --eia-color-priority-high-bg: #fde7eb;
+  --eia-color-priority-medium: #a35b00;
+  --eia-color-priority-medium-bg: #fff1dc;
+  --eia-color-priority-low: #5f6672;
+  --eia-color-priority-low-bg: #eef0f3;
+
+  --eia-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.16);
+  --eia-z-overlay: 2147483000;
+}
