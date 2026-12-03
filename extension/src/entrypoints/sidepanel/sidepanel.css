@@ -6,3 +6,26 @@ body {
   font-family: var(--eia-font-family);
   font-size: var(--eia-font-size-md);
 }
+
+.tabs {
+  display: flex;
+  gap: var(--eia-space-1);
+  margin-bottom: var(--eia-space-3);
+  border-bottom: 1px solid var(--eia-color-border);
+}
+
+.tabs__tab {
+  padding: var(--eia-space-2) var(--eia-space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--eia-color-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tabs__tab--active {
+  border-bottom-color: var(--eia-color-primary);
+  color: var(--eia-color-primary);
+  font-weight: var(--eia-font-weight-bold);
+}
