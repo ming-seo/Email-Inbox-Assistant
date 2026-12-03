@@ -25,6 +25,8 @@ export interface EmailAnalysis {
   actionItems: ActionItem[];
   analyzedAt: string;
   model: string;
+  /** Outlook 대화 id (원본 메일 열기에 사용) */
+  conversationId?: string;
 }
 
 /** 어댑터가 Outlook 목록 화면에서 읽어 온 메일 한 줄 */
@@ -35,4 +37,8 @@ export interface VisibleEmail {
   preview: string;
   /** 화면에 표시된 시각 문자열 그대로 (예: "오후 3:12") */
   receivedText: string;
+  /** 읽지 않은 메일인지. DOM에서 판별하지 못하면 undefined. */
+  isUnread?: boolean;
+  /** Outlook 대화 id. 주소창의 /mail/inbox/id/<여기> 와 같은 값이라 메일을 바로 열 수 있다. */
+  conversationId?: string;
 }
