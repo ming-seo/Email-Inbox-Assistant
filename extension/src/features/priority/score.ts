@@ -1,0 +1,185 @@
+// 규칙 기반 우선순위 산정 (담당: 성준용).
+// 본문 없이 제목·발신인·미리보기만으로 판단한다. OAuth 연결 후 본문이 들어오면
+// scoreEmail의 입력에 body를 더하고 가중치만 조정하면 된다.
+import type { ActionItem, PriorityLevel, VisibleEmail } from '@/shared/types';
+
+/**
+ * 우선순위 편지함에서 아예 빼는 발신인.
+ * 점수를 깎는 것(SERVICE_SENDER)과 달리 무조건 '낮음'으로 두고 할 일도 만들지 않는다.
+ * 새로 제외할 발신인은 여기에 추가한다.
+ */
+const EXCLUDED_SENDERS: RegExp[] = [/교내회보\s*메일\s*서비스/];
+
+/** 위 목록에 해당하는 발신인인지 */
+export function isExcludedSender(sender: string): boolean {
+  return EXCLUDED_SENDERS.some((re) => re.test(sender));
+}
+
+/** 사람이 아니라 시스템이 보낸 메일로 보이는 발신인 */
+const SERVICE_SENDER = /no-?reply|donotreply|mailer|newsletter|notification|자동|메일서비스|회보/i;
+
+/** 제목 앞머리의 대량 발송 꼬리표 */
+const BULLETIN_TAG = /^\s*\[(교내회보|공지|안내|홍보|뉴스레터|광고|학사)/;
+
+/** 내가 무언가 해야 한다는 신호 */
+const ACTION_KEYWORD =
+  /마감|제출|신청|등록|접수|회신|응답|답변|확인\s*요망|필수|승인|서명|투표|예약|면접|납부|반납|기한|deadline|due|rsvp|respond|submit|required/i;
+
+/** 읽기만 하면 되는 정보성 신호 */
+const INFO_KEYWORD = /세미나|특강|소식|뉴스|홍보|채용\s*공고|이벤트|초대|newsletter|digest/i;
+
+const URGENT_KEYWORD = /긴급|urgent|오늘\s*까지|마감\s*임박|즉시|asap/i;
+
+function pad(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+/**
+ * 텍스트에서 날짜를 찾는다. 연도가 없으면 가장 가까운 미래로 본다.
+ * [확인 필요] 본문이 없어 제목·미리보기에 드러난 날짜만 잡을 수 있다.
+ */
+export function extractDate(text: string, now = new Date()): Date | null {
+  if (/오늘\s*까지|today/i.test(text)) return endOfDay(now);
+  if (/내일\s*까지|tomorrow/i.test(text)) return endOfDay(addDays(now, 1));
+  if (/모레\s*까지/.test(text)) return endOfDay(addDays(now, 2));
+
+  const iso = text.match(/(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})/);
+  if (iso) return withTime(new Date(+iso[1]!, +iso[2]! - 1, +iso[3]!), text);
+
+  // 11/20, 11.20, 11월 20일
+  const md = text.match(/(\d{1,2})\s*(?:[/.]|월)\s*(\d{1,2})\s*일?/);
+  if (md) {
+    const month = +md[1]! - 1;
+    const day = +md[2]!;
+    if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+    let date = new Date(now.getFullYear(), month, day);
+    // 이미 많이 지난 날짜면 내년 일정으로 본다.
+    if (date.getTime() < now.getTime() - 30 * 86_400_000) date = new Date(now.getFullYear() + 1, month, day);
+    return withTime(date, text);
+  }
+  return null;
+}
+
+function addDays(d: Date, n: number): Date {
+  return new Date(d.getTime() + n * 86_400_000);
+}
+
+function endOfDay(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59);
+}
+
+/** 같은 문장에 시각이 있으면 반영하고, 없으면 그날 끝으로 본다. */
+function withTime(date: Date, text: string): Date {
+  const hm = text.match(/(오전|오후)?\s*(\d{1,2})\s*(?::|시)\s*(\d{2})?/);
+  if (!hm) return endOfDay(date);
+  let hour = +hm[2]!;
+  if (hm[1] === '오후' && hour < 12) hour += 12;
+  if (hm[1] === '오전' && hour === 12) hour = 0;
+  if (hour > 23) return endOfDay(date);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, hm[3] ? +hm[3] : 0);
+}
+
+function daysBetween(a: Date, b: Date): number {
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.round((startOf(b) - startOf(a)) / 86_400_000);
+}
+
+export interface Scored {
+  level: PriorityLevel;
+  reason: string;
+  deadline: Date | null;
+  actionItems: ActionItem[];
+}
+
+/** 제목·발신인·미리보기만으로 우선순위를 매긴다. */
+export function scoreEmail(email: VisibleEmail, now = new Date()): Scored {
+  // 제외 대상은 점수 계산 자체를 건너뛴다. 할 일이 없으니 편지함에도 안 들어간다.
+  // DOM 파싱이 밀려 보낸사람이 제목 자리에 들어가는 경우가 있어 제목까지 함께 본다.
+  if (isExcludedSender(`${email.sender} ${email.subject}`)) {
+    return { level: 'low', reason: '우선순위 편지함에서 제외한 발신인', deadline: null, actionItems: [] };
+  }
+
+  const haystack = `${email.subject} ${email.preview}`;
+  const reasons: string[] = [];
+  let score = 0;
+
+  const deadline = ACTION_KEYWORD.test(haystack) || URGENT_KEYWORD.test(haystack) ? extractDate(haystack, now) : null;
+
+  if (deadline) {
+    const days = daysBetween(now, deadline);
+    const label = `${deadline.getMonth() + 1}/${deadline.getDate()}`;
+    if (days < 0) {
+      score += 1;
+      reasons.push(`기한(${label})이 이미 지남`);
+    } else if (days <= 1) {
+      score += 4;
+      reasons.push(`기한이 ${days === 0 ? '오늘' : '내일'}(${label})`);
+    } else if (days <= 3) {
+      score += 3;
+      reasons.push(`기한까지 ${days}일 남음(${label})`);
+    } else if (days <= 7) {
+      score += 2;
+      reasons.push(`이번 주 안에 기한(${label})`);
+    } else {
+      score += 1;
+      reasons.push(`기한 ${label}`);
+    }
+  }
+
+  if (URGENT_KEYWORD.test(haystack)) {
+    score += 2;
+    reasons.push('긴급 표현이 있음');
+  }
+
+  const hasAction = ACTION_KEYWORD.test(haystack);
+  if (hasAction) {
+    score += 2;
+    reasons.push('내가 처리해야 할 요청이 있음');
+  }
+
+  const isService = SERVICE_SENDER.test(email.sender) || BULLETIN_TAG.test(email.subject);
+  if (isService) {
+    score -= 3;
+    reasons.push('단체 발송 메일');
+  }
+
+  if (!hasAction && INFO_KEYWORD.test(haystack)) {
+    score -= 1;
+    reasons.push('정보성 안내');
+  }
+
+  if (email.isUnread) score += 1;
+
+  const level: PriorityLevel = score >= 4 ? 'high' : score >= 2 ? 'medium' : 'low';
+
+  const actionItems: ActionItem[] =
+    hasAction || deadline
+      ? [
+          {
+            id: `${email.messageId}-1`,
+            task: email.subject.trim() || '(제목 없음)',
+            due: deadline ? toLocalIso(deadline) : null,
+            status: 'not_started',
+            sourceMessageId: email.messageId,
+          },
+        ]
+      : [];
+
+  return {
+    level,
+    reason: reasons.length > 0 ? reasons.join(', ') : '특별한 처리 요청이 없음',
+    deadline,
+    actionItems,
+  };
+}
+
+/** 로컬 시간대를 유지한 ISO-8601 (팀 계약이 ISO 문자열이라서) */
+function toLocalIso(d: Date): string {
+  const offset = -d.getTimezoneOffset();
+  const sign = offset >= 0 ? '+' : '-';
+  const abs = Math.abs(offset);
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    `T${pad(d.getHours())}:${pad(d.getMinutes())}:00${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
+  );
+}
