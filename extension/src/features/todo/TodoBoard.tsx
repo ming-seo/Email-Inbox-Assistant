@@ -1,15 +1,38 @@
 
-import { TodoCalendar } from './TodoCalendar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
 import { api } from '@/shared/api';
 import {
   actionItemStatusStore,
   analysisCacheStore,
 } from '@/shared/storage';
+
 import type {
   ActionItem,
   ActionItemStatus,
 } from '@/shared/types';
+
+import { TodoCalendar } from './TodoCalendar';
+import { AddTaskDialog } from './AddTaskDialog';
+
+import {
+  manualTaskStore,
+  getManualTasks,
+  addManualTask,
+  updateManualTask,
+  deleteManualTask,
+} from './manual-tasks';
+
+import type {
+  ManualTask,
+  ManualTaskInput,
+} from './manual-tasks';
+
+import './todo.css';
+
+// ========================================
+// 상태 및 데이터 타입 정의
+// ========================================
 
 const COLUMNS: {
   status: ActionItemStatus;
@@ -23,11 +46,19 @@ const COLUMNS: {
 type TodoItem = ActionItem & {
   sender: string;
   subject: string;
+  manual?: true;
 };
 
 type SortOrder = 'due_asc' | 'due_desc';
 
-// 날짜를 기준으로 D-day 계산
+function isManualTask(item: TodoItem): item is ManualTask {
+  return item.manual === true;
+}
+
+// ========================================
+// 날짜 및 D-day 관련 함수
+// ========================================
+
 function getDaysLeft(due: string | null): number | null {
   if (!due) return null;
 
@@ -77,6 +108,21 @@ function formatDue(due: string | null): string {
   });
 }
 
+function formatDueTime(due: string | null): string {
+  if (!due) return '';
+
+  const date = new Date(due);
+
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+
+  return date.toLocaleTimeString('ko-KR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 function getDueTime(due: string | null): number | null {
   if (!due) return null;
 
@@ -84,6 +130,10 @@ function getDueTime(due: string | null): number | null {
 
   return Number.isNaN(time) ? null : time;
 }
+
+// ========================================
+// To-Do Board 컴포넌트
+// ========================================
 
 export function TodoBoard() {
   const [items, setItems] = useState<TodoItem[]>([]);
@@ -105,63 +155,142 @@ export function TodoBoard() {
   const [selectedItemId, setSelectedItemId] =
     useState<string | null>(null);
 
-  // 팀 공통 API에서 할 일과 메일 정보 불러오기
+  // 할 일 추가 및 수정 폼
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  const [editingTask, setEditingTask] =
+    useState<ManualTask | undefined>(undefined);
+
+  // 삭제 확인
+  const [deletingId, setDeletingId] =
+    useState<string | null>(null);
+
+  // 오래된 로딩 결과 무시
+  const loadVersion = useRef(0);
+
+  // 카드 DOM 참조
+  const cardRefs = useRef(new Map<string, HTMLElement>());
+
+  const isBusy =
+    savingId !== null ||
+    dialogOpen ||
+    deletingId !== null;
+
+  // ========================================
+  // 할 일 불러오기
+  // ========================================
+
   const load = useCallback(async () => {
-    try {
-      const analyses = await api.getAllAnalyses();
+    const version = ++loadVersion.current;
 
-      const tasks: TodoItem[] = analyses.flatMap(
-        (analysis) =>
-          analysis.actionItems.map((item) => ({
-            ...item,
-            sender: analysis.sender,
-            subject: analysis.subject,
-          })),
-      );
+    const [analysisResult, manualResult] =
+      await Promise.allSettled([
+        api.getAllAnalyses(),
+        getManualTasks(),
+      ]);
 
-      setItems(tasks);
-      setError(null);
-    } catch (e: unknown) {
-      setError(String(e));
-    } finally {
-      setLoading(false);
+    if (version !== loadVersion.current) {
+      return;
     }
+
+    const errors: string[] = [];
+
+    let aiTasks: TodoItem[] | undefined;
+    let manualTasks: ManualTask[] | undefined;
+
+    if (analysisResult.status === 'fulfilled') {
+      aiTasks = analysisResult.value.flatMap((analysis) =>
+        analysis.actionItems.map((item) => ({
+          ...item,
+          sender: analysis.sender,
+          subject: analysis.subject,
+        })),
+      );
+    } else {
+      errors.push(
+        `이메일 할 일: ${String(analysisResult.reason)}`,
+      );
+    }
+
+    if (manualResult.status === 'fulfilled') {
+      manualTasks = manualResult.value;
+    } else {
+      errors.push(
+        `직접 추가한 할 일: ${String(manualResult.reason)}`,
+      );
+    }
+
+    setItems((previous) => [
+      ...(aiTasks ??
+        previous.filter((item) => !isManualTask(item))),
+      ...(manualTasks ??
+        previous.filter(isManualTask)),
+    ]);
+
+    setError(
+      errors.length > 0 ? errors.join(' / ') : null,
+    );
+
+    setLoading(false);
   }, []);
 
+  // ========================================
   // 저장소 변경 감지
+  // ========================================
+
   useEffect(() => {
     void load();
 
-    const stopStatusWatch = actionItemStatusStore.watch(() => {
-      void load();
-    });
+    const stopStatusWatch =
+      actionItemStatusStore.watch(() => {
+        void load();
+      });
 
-    const stopCacheWatch = analysisCacheStore.watch(() => {
-      void load();
-    });
+    const stopCacheWatch =
+      analysisCacheStore.watch(() => {
+        void load();
+      });
+
+    const stopManualWatch =
+      manualTaskStore.watch(() => {
+        void load();
+      });
 
     return () => {
+      ++loadVersion.current;
+
       stopStatusWatch();
       stopCacheWatch();
+      stopManualWatch();
     };
   }, [load]);
 
-  // 할 일 상태 변경 및 저장
+  // ========================================
+  // 할 일 상태 변경
+  // ========================================
+
   async function changeStatus(
     id: string,
     status: ActionItemStatus,
   ) {
-    if (savingId !== null) return;
+    if (isBusy) return;
 
     const item = items.find((task) => task.id === id);
 
-    if (!item || item.status === status) return;
+    if (!item || item.status === status) {
+      return;
+    }
 
     setSavingId(id);
     setError(null);
 
     try {
-      await api.setActionItemStatus(id, status);
+      if (isManualTask(item)) {
+        await updateManualTask(id, { status });
+      } else {
+        await api.setActionItemStatus(id, status);
+      }
+
       await load();
     } catch (e: unknown) {
       setError(String(e));
@@ -170,13 +299,84 @@ export function TodoBoard() {
     }
   }
 
-  // 캘린더에서 할 일을 선택하면 해당 카드로 이동
+  // ========================================
+  // 할 일 추가 및 수정
+  // ========================================
+
+  function openAddDialog() {
+    setEditingTask(undefined);
+    setDialogOpen(true);
+  }
+
+  function openEditDialog(task: ManualTask) {
+    setEditingTask(task);
+    setDialogOpen(true);
+  }
+
+  function closeDialog() {
+    setDialogOpen(false);
+    setEditingTask(undefined);
+  }
+
+  async function saveTask(input: ManualTaskInput) {
+    setSavingId(editingTask?.id ?? 'new-task');
+
+    try {
+      if (editingTask) {
+        await updateManualTask(editingTask.id, input);
+      } else {
+        await addManualTask(input);
+      }
+
+      await load();
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  // ========================================
+  // 직접 추가한 할 일 삭제
+  // ========================================
+
+  async function removeTask(id: string) {
+    if (savingId !== null) return;
+
+    const item = items.find((task) => task.id === id);
+
+    if (!item || !isManualTask(item)) return;
+
+    setSavingId(id);
+    setError(null);
+
+    try {
+      await deleteManualTask(id);
+
+      setDeletingId(null);
+
+      if (selectedItemId === id) {
+        setSelectedItemId(null);
+      }
+
+      await load();
+    } catch (e: unknown) {
+      setError(String(e));
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  // ========================================
+  // 캘린더에서 카드 선택
+  // ========================================
+
   function focusItem(id: string) {
     setSelectedItemId(id);
 
-    const card = document.getElementById(
-      `todo-card-${id}`,
-    );
+    const card = cardRefs.current.get(id);
+
+    card?.focus({
+      preventScroll: true,
+    });
 
     card?.scrollIntoView({
       behavior: 'smooth',
@@ -185,7 +385,10 @@ export function TodoBoard() {
     });
   }
 
-  // 상태별 필터링 및 마감일 정렬
+  // ========================================
+  // 상태별 분류 및 마감일 정렬
+  // ========================================
+
   function getColumnItems(status: ActionItemStatus) {
     return items
       .filter((item) => item.status === status)
@@ -204,27 +407,55 @@ export function TodoBoard() {
       });
   }
 
+  // ========================================
+  // 화면 렌더링
+  // ========================================
+
   return (
     <div className="todo">
 
-      {/* 보드 상단 */}
+      {/* 상단 헤더 */}
       <header className="todo__header">
         <div>
-          <h1 className="todo__heading">할 일 보드</h1>
+          <h1 className="todo__heading">
+            할 일 보드
+          </h1>
+
           <p className="todo__subtitle">
-            이메일에서 추출한 할 일을 관리하세요.
+            이메일에서 추출하거나 직접 추가한 할 일을 관리하세요.
           </p>
         </div>
 
-        <button
-          className="todo__refresh"
-          onClick={() => void load()}
-          type="button"
-          disabled={savingId !== null}
-        >
-          새로고침
-        </button>
+        <div className="todo__header-actions">
+          <button
+            className="todo__refresh"
+            onClick={() => void load()}
+            type="button"
+            disabled={isBusy}
+          >
+            새로고침
+          </button>
+
+          <button
+            className="todo__primary-button"
+            onClick={openAddDialog}
+            type="button"
+            disabled={isBusy}
+          >
+            + 추가
+          </button>
+        </div>
       </header>
+
+      {/* 할 일 추가 및 수정 폼 */}
+      {dialogOpen && (
+        <AddTaskDialog
+          key={editingTask?.id ?? 'new'}
+          {...(editingTask ? { initialTask: editingTask } : {})}
+          onSave={saveTask}
+          onClose={closeDialog}
+        />
+      )}
 
       {/* 전체 할 일 현황 */}
       <div className="todo__summary">
@@ -255,18 +486,25 @@ export function TodoBoard() {
         <select
           aria-label="할 일 정렬"
           value={sortOrder}
-          onChange={(e) =>
-            setSortOrder(e.target.value as SortOrder)
-          }
+          onChange={(e) => {
+            setSortOrder(e.target.value as SortOrder);
+          }}
         >
-          <option value="due_asc">기한 빠른 순</option>
-          <option value="due_desc">기한 늦은 순</option>
+          <option value="due_asc">
+            기한 빠른 순
+          </option>
+
+          <option value="due_desc">
+            기한 늦은 순
+          </option>
         </select>
       </div>
 
-      {/* 데이터 로딩 및 오류 */}
+      {/* 로딩 및 오류 메시지 */}
       {loading && (
-        <p className="todo__notice">불러오는 중...</p>
+        <p className="todo__notice">
+          불러오는 중...
+        </p>
       )}
 
       {error && (
@@ -302,10 +540,11 @@ export function TodoBoard() {
                 ].join(' ')}
 
                 onDragOver={(e) => {
-                  if (!draggedId || savingId !== null) return;
+                  if (!draggedId || isBusy) return;
 
                   e.preventDefault();
                   e.dataTransfer.dropEffect = 'move';
+
                   setDragOverColumn(col.status);
                 }}
 
@@ -345,7 +584,7 @@ export function TodoBoard() {
                   </span>
                 </div>
 
-                {/* 할 일이 없는 경우 */}
+                {/* 빈 상태 */}
                 {columnItems.length === 0 && (
                   <div className="todo__empty">
                     할 일이 없습니다.
@@ -361,11 +600,21 @@ export function TodoBoard() {
                     days !== null &&
                     days <= 1;
 
+                  const manual = isManualTask(item);
+
                   return (
                     <article
                       key={item.id}
                       id={`todo-card-${item.id}`}
                       tabIndex={-1}
+
+                      ref={(element) => {
+                        if (element) {
+                          cardRefs.current.set(item.id, element);
+                        } else {
+                          cardRefs.current.delete(item.id);
+                        }
+                      }}
 
                       className={[
                         'todo__card',
@@ -377,9 +626,14 @@ export function TodoBoard() {
                           : '',
                       ].join(' ')}
 
-                      draggable={savingId === null}
+                      draggable={!isBusy}
 
                       onDragStart={(e) => {
+                        if (isBusy) {
+                          e.preventDefault();
+                          return;
+                        }
+
                         setDraggedId(item.id);
 
                         e.dataTransfer.effectAllowed = 'move';
@@ -396,24 +650,31 @@ export function TodoBoard() {
                       }}
                     >
 
+                      {/* 직접 추가 표시 */}
+                      {manual && (
+                        <span className="todo__manual-label">
+                          직접 추가
+                        </span>
+                      )}
+
                       {/* 할 일 제목 */}
                       <p className="todo__task">
                         {item.task}
                       </p>
 
                       {/* 보낸 사람 */}
-                      <p className="todo__sender">
-                        {item.sender}
-                      </p>
+                      {!manual && (
+                        <p className="todo__sender">
+                          {item.sender}
+                        </p>
+                      )}
 
                       {/* 마감 기한 및 D-day */}
                       <div className="todo__deadline">
                         <span
                           className={[
                             'todo__dday',
-                            urgent
-                              ? 'todo__dday--urgent'
-                              : '',
+                            urgent ? 'todo__dday--urgent' : '',
                             item.status === 'done'
                               ? 'todo__dday--done'
                               : '',
@@ -431,37 +692,96 @@ export function TodoBoard() {
                         )}
                       </div>
 
+                      {/* 마감 시간 */}
+                      {item.due && (
+                        <p className="todo__due-time">
+                          {formatDueTime(item.due)}
+                        </p>
+                      )}
+
                       {/* 원본 이메일 제목 */}
-                      <p
-                        className="todo__subject"
-                        title={item.subject}
-                      >
-                        {item.subject}
-                      </p>
+                      {!manual && item.subject && (
+                        <p
+                          className="todo__subject"
+                          title={item.subject}
+                        >
+                          {item.subject}
+                        </p>
+                      )}
 
                       {/* 상태 변경 드롭다운 */}
                       <select
                         className="todo__status-select"
                         aria-label={`${item.task} 상태 변경`}
                         value={item.status}
-                        disabled={savingId !== null}
+                        disabled={isBusy}
 
-                        onChange={(e) =>
-                          void changeStatus(
-                            item.id,
-                            e.target.value as ActionItemStatus,
-                          )
-                        }
+                        onChange={(e) => {
+                          const status = e.target.value as ActionItemStatus;
+                          void changeStatus(item.id, status);
+                        }}
                       >
                         {COLUMNS.map((c) => (
-                          <option
-                            key={c.status}
-                            value={c.status}
-                          >
+                          <option key={c.status} value={c.status}>
                             {c.title}
                           </option>
                         ))}
                       </select>
+
+                      {/* 직접 추가한 할 일 수정 및 삭제 */}
+                      {isManualTask(item) && (
+                        <>
+                          <div className="todo__card-actions">
+
+                            <button
+                              type="button"
+                              className="todo__edit-button"
+                              onClick={() => openEditDialog(item)}
+                              disabled={isBusy}
+                            >
+                              수정
+                            </button>
+
+                            <button
+                              type="button"
+                              className="todo__delete-button"
+                              onClick={() => setDeletingId(item.id)}
+                              disabled={isBusy}
+                            >
+                              삭제
+                            </button>
+
+                          </div>
+
+                          {/* 삭제 확인 */}
+                          {deletingId === item.id && (
+                            <div className="todo__delete-confirm">
+
+                              <p>이 할 일을 삭제할까요?</p>
+
+                              <div>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingId(null)}
+                                  disabled={savingId !== null}
+                                >
+                                  취소
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="todo__delete-button"
+                                  onClick={() => void removeTask(item.id)}
+                                  disabled={savingId !== null}
+                                >
+                                  삭제하기
+                                </button>
+                              </div>
+
+                            </div>
+                          )}
+                        </>
+                      )}
 
                     </article>
                   );
@@ -475,7 +795,7 @@ export function TodoBoard() {
         {/* 칸반 보드 끝 */}
 
       </div>
-      {/* 캘린더 + 칸반 보드 영역 끝 */}
+      {/* 캘린더 + 칸반 보드 끝 */}
 
     </div>
   );
