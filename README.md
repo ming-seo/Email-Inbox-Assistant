@@ -1,3 +1,20 @@
+## 챗봇: 개인 학교 API 키로 사용하기 (현재 방식)
+
+별도 서버나 Render 배포가 필요 없습니다. 각 사용자가 POSTECH AI API 키를 발급받아 확장 프로그램의 설정 화면에서 입력합니다.
+
+1. 배포 ZIP을 압축 해제합니다.
+2. Chrome `chrome://extensions`에서 개발자 모드 → 압축해제된 확장 프로그램 로드 → `manifest.json`이 있는 폴더를 선택합니다.
+3. Outlook을 새로고침하고 AI → 연결 설정 → API 키 설정 열기에서 본인의 키를 저장합니다.
+4. Outlook으로 돌아가 질문합니다. 화면에 있는 제목·보낸 사람·미리보기와 대화가 학교 AI로 직접 전송됩니다. 본문 전체 및 첨부파일은 읽지 않습니다.
+
+키는 해당 Chrome 프로필의 확장 프로그램 로컬 저장소에 저장하며 동기화하지 않습니다. 설정에서 삭제/교체할 수 있습니다. 키를 코드, ZIP 또는 GitHub에 넣지 마세요.
+
+개발자가 배포 ZIP을 만들 때: `extension`에서 `npm ci` 후 `npm run zip`. `.output`의 ZIP만 전달하면 팀원은 Node 설치나 빌드를 할 필요가 없습니다.
+
+현재 챗봇은 확장 프로그램에서 학교 AI를 직접 호출하므로 `server/` 실행이 필요 없습니다.
+
+---
+
 # Email Inbox Assistant
 
 An AI-powered assistant that helps users quickly see which emails matter and what to do about them — surfacing priority and a short summary for each message instead of making users open and read every email one by one.

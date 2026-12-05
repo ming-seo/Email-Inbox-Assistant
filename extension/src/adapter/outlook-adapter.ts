@@ -21,7 +21,7 @@ function parseRow(row: HTMLElement): VisibleEmail | null {
   const lines = (row.innerText || '')
     .split('\n')
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter((line) => Boolean(line) && !/^[\uE000-\uF8FF\s]+$/.test(line));
   if (lines.length < 2) return null;
 
   const [sender = '', subject = '', receivedText = '', ...rest] = lines;
@@ -30,7 +30,7 @@ function parseRow(row: HTMLElement): VisibleEmail | null {
     sender,
     subject,
     receivedText,
-    preview: rest.join(' '),
+    preview: row.getAttribute('aria-label') || row.textContent?.trim() || rest.join(' '),
   };
 }
 

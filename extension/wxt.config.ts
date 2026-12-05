@@ -7,6 +7,7 @@ export default defineConfig({
     name: 'Email Inbox Assistant',
     description: 'Outlook 웹에서 메일 우선순위·할 일·질의응답을 제공하는 CSED356 HCI 팀프로젝트 익스텐션',
     permissions: ['storage', 'sidePanel'],
+    host_permissions: ['https://genai.postech.ac.kr/*'],
     action: { default_title: 'To-Do Board 열기' },
   },
   webExt: {
