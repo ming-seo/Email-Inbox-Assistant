@@ -1,0 +1,167 @@
+/* Outlook 메일 목록 행의 생김새를 따라간다 (아바타 / 보낸사람 / 제목 / 미리보기 / 기한). */
+.pinbox__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--eia-space-2) var(--eia-space-3);
+  border-bottom: 1px solid var(--eia-color-border);
+}
+
+.pinbox__sort {
+  font-weight: var(--eia-font-weight-bold);
+}
+
+.pinbox__unread-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--eia-space-1);
+  padding: 2px var(--eia-space-2);
+  border-radius: var(--eia-radius-pill);
+  background: var(--eia-color-priority-high-bg);
+  color: var(--eia-color-priority-high);
+  font-size: var(--eia-font-size-sm);
+  font-weight: var(--eia-font-weight-bold);
+}
+
+.pinbox__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pinbox__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pinbox__item {
+  display: flex;
+  gap: var(--eia-space-3);
+  padding: var(--eia-space-3);
+  border-bottom: 1px solid var(--eia-color-border);
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+
+.pinbox__item:hover {
+  background: var(--eia-color-surface);
+}
+
+.pinbox__item:focus-visible {
+  outline: 2px solid var(--eia-color-primary);
+  outline-offset: -2px;
+}
+
+.pinbox__item--selected {
+  background: var(--eia-color-surface);
+}
+
+/* 읽지 않음: 왼쪽 파란 막대 + 굵은 파란 제목 (Outlook과 동일한 신호) */
+.pinbox__item--unread {
+  border-left-color: var(--eia-color-primary);
+}
+
+.pinbox__item--unread .pinbox__subject {
+  color: var(--eia-color-primary);
+  font-weight: var(--eia-font-weight-bold);
+}
+
+.pinbox__avatar {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--eia-color-surface);
+  color: var(--eia-color-text-muted);
+  font-size: var(--eia-font-size-sm);
+  font-weight: var(--eia-font-weight-bold);
+}
+
+.pinbox__body {
+  min-width: 0;
+  flex: 1;
+}
+
+.pinbox__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--eia-space-2);
+}
+
+.pinbox__sender,
+.pinbox__subject,
+.pinbox__preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pinbox__sender {
+  color: var(--eia-color-text);
+}
+
+.pinbox__unread-pill {
+  flex: 0 0 auto;
+  padding: 1px var(--eia-space-2);
+  border-radius: var(--eia-radius-pill);
+  background: var(--eia-color-priority-high);
+  color: var(--eia-color-primary-text);
+  font-size: var(--eia-font-size-sm);
+  font-weight: var(--eia-font-weight-bold);
+}
+
+.pinbox__subject {
+  margin: 2px 0;
+}
+
+.pinbox__preview {
+  margin: 0 0 var(--eia-space-2);
+  color: var(--eia-color-text-muted);
+  font-size: var(--eia-font-size-sm);
+}
+
+.pinbox__due {
+  display: inline-block;
+  padding: 2px var(--eia-space-2);
+  border-radius: var(--eia-radius-sm);
+  background: var(--eia-color-priority-low-bg);
+  color: var(--eia-color-priority-low);
+  font-size: var(--eia-font-size-sm);
+}
+
+.pinbox__due--urgent {
+  background: var(--eia-color-priority-high-bg);
+  color: var(--eia-color-priority-high);
+  font-weight: var(--eia-font-weight-bold);
+}
+
+.pinbox__notice,
+.pinbox__empty,
+.pinbox__error {
+  padding: var(--eia-space-3);
+  color: var(--eia-color-text-muted);
+  font-size: var(--eia-font-size-sm);
+}
+
+.pinbox__notice {
+  background: var(--eia-color-priority-medium-bg);
+  color: var(--eia-color-priority-medium);
+}
+
+.pinbox__item--opening {
+  opacity: 0.7;
+}
+
+.pinbox__sample-pill {
+  flex: 0 0 auto;
+  padding: 1px var(--eia-space-2);
+  border: 1px solid var(--eia-color-border);
+  border-radius: var(--eia-radius-pill);
+  color: var(--eia-color-text-muted);
+  font-size: var(--eia-font-size-sm);
+}
