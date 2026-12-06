@@ -30,9 +30,14 @@ export interface EmailAnalysis {
 /** 어댑터가 Outlook 목록 화면에서 읽어 온 메일 한 줄 */
 export interface VisibleEmail {
   messageId: string;
+  /** 표시 이름 */
   sender: string;
+  senderAddress?: string;
   subject: string;
+  /** Outlook 서버 미리보기 (본문 앞 약 250자) */
   preview: string;
   /** 화면에 표시된 시각 문자열 그대로 (예: "오후 3:12") */
   receivedText: string;
+  /** ISO-8601. 시각을 해석하지 못하면 없음 */
+  receivedAt?: string;
 }

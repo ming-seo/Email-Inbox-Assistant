@@ -12,6 +12,7 @@ function fromFixture(email: VisibleEmail): EmailAnalysis | null {
   return {
     ...fixture,
     messageId: email.messageId,
+    receivedAt: email.receivedAt ?? fixture.receivedAt,
     actionItems: fixture.actionItems.map((item) => ({ ...item, sourceMessageId: email.messageId })),
   };
 }
@@ -24,7 +25,7 @@ function fakeAnalysis(email: VisibleEmail): EmailAnalysis {
     messageId: email.messageId,
     subject: email.subject,
     sender: email.sender,
-    receivedAt: new Date().toISOString(),
+    receivedAt: email.receivedAt ?? new Date().toISOString(),
     priority: { level, reason: 'mock 데이터 (분석 미연결)' },
     summary: email.preview.slice(0, 60),
     actionItems: [],
