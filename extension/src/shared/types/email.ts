@@ -14,6 +14,9 @@ export interface ActionItem {
 }
 
 export interface EmailAnalysis {
+  body?: string;
+  bodyTruncated?: boolean;
+  webLink?: string;
   /** DOM 단계에서는 어댑터가 만든 임시 ID [미확정] */
   messageId: string;
   subject: string;

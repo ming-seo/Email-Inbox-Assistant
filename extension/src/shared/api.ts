@@ -14,6 +14,9 @@ async function send<T extends MessageType>(type: T, payload: Protocol[T]['req'])
  * 지금은 서비스 워커가 mock을 돌려주고, 나중에 실제 분석으로 바뀌어도 이 함수들은 그대로다.
  */
 export const api = {
+  getChatConnection: () => send('chat:connection', {}),
+  openChatSettings: () => send('chat:openSettings', {}),
+  askChat: (messages: { role: 'user' | 'assistant'; content: string }[], timezone: string, emails: VisibleEmail[], keyword?: string) => send('chat:ask', { messages, timezone, emails, keyword }),
   getAllAnalyses: () => send('analyses:getAll', {}),
   getAnalysesForEmails: (emails: VisibleEmail[]) => send('analyses:getForEmails', { emails }),
   setActionItemStatus: (id: string, status: ActionItemStatus) => send('actionItem:setStatus', { id, status }),
