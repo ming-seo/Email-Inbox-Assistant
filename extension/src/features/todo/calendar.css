@@ -1,0 +1,220 @@
+
+.todo-calendar {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--eia-color-border, #e1e1e1);
+  border-radius: 8px;
+  background: var(--eia-color-bg, #ffffff);
+  box-sizing: border-box;
+}
+
+/* 캘린더 헤더 */
+
+.todo-calendar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.todo-calendar__navigation {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.todo-calendar__navigation button {
+  padding: 6px 10px;
+  border: 1px solid var(--eia-color-border, #ddd);
+  border-radius: 4px;
+  background: var(--eia-color-bg, #fff);
+  color: var(--eia-color-text, #242424);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.todo-calendar__navigation button:hover {
+  background: #e5f1fc;
+  color: #005a9e;
+}
+
+.todo-calendar__month {
+  margin: 0 0 0 5px;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 할 일 표시 체크박스 */
+
+.todo-calendar__toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.todo-calendar__toggle input {
+  accent-color: #0078d4;
+}
+
+/* 상태별 색상 안내 */
+
+.todo-calendar__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 12px;
+  font-size: 11px;
+  color: var(--eia-color-text-muted, #666);
+}
+
+.todo-calendar__legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.todo-calendar__legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.todo-calendar__dot--not_started {
+  background: #0078d4;
+}
+
+.todo-calendar__dot--in_progress {
+  background: #d69e00;
+}
+
+.todo-calendar__dot--done {
+  background: #16803c;
+}
+
+/* 캘린더 전체 영역 */
+
+.todo-calendar__scroll {
+  overflow-x: auto;
+}
+
+.todo-calendar__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-width: 420px;
+  border-top: 1px solid var(--eia-color-border, #ddd);
+  border-left: 1px solid var(--eia-color-border, #ddd);
+}
+
+/* 요일 */
+
+.todo-calendar__weekday {
+  padding: 8px 4px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--eia-color-text-muted, #666);
+  background: var(--eia-color-surface, #f5f5f5);
+  border-right: 1px solid var(--eia-color-border, #ddd);
+  border-bottom: 1px solid var(--eia-color-border, #ddd);
+}
+
+/* 날짜 칸 */
+
+.todo-calendar__cell {
+  min-width: 0;
+  min-height: 105px;
+  padding: 5px;
+  border-right: 1px solid var(--eia-color-border, #ddd);
+  border-bottom: 1px solid var(--eia-color-border, #ddd);
+}
+
+.todo-calendar__cell--other {
+  background: var(--eia-color-surface, #f5f5f5);
+}
+
+.todo-calendar__cell--other .todo-calendar__date {
+  color: #a0a0a0;
+}
+
+.todo-calendar__cell--today {
+  background: rgba(0, 120, 212, 0.04);
+  box-shadow: inset 0 0 0 1px #0078d4;
+}
+
+/* 날짜 숫자 */
+
+.todo-calendar__date {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 23px;
+  height: 23px;
+  margin-bottom: 5px;
+  font-size: 12px;
+}
+
+.todo-calendar__cell--today .todo-calendar__date {
+  border-radius: 50%;
+  background: #0078d4;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* 날짜별 할 일 목록 */
+
+.todo-calendar__tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 할 일 칩 */
+
+.todo-calendar__chip {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 5px;
+  border: 0;
+  border-left: 3px solid;
+  border-radius: 3px;
+  text-align: left;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.todo-calendar__chip:hover {
+  filter: brightness(0.95);
+}
+
+.todo-calendar__chip--not_started {
+  border-left-color: #0078d4;
+  background: #e5f1fc;
+  color: #005a9e;
+}
+
+.todo-calendar__chip--in_progress {
+  border-left-color: #d69e00;
+  background: #fff4ce;
+  color: #805900;
+}
+
+.todo-calendar__chip--done {
+  border-left-color: #16803c;
+  background: #dff6dd;
+  color: #107c10;
+}

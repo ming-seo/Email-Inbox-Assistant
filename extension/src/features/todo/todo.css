@@ -1,38 +1,793 @@
+
+/* ========================================
+   To-Do Board 전체 레이아웃
+======================================== */
+
 .todo {
   display: flex;
   flex-direction: column;
-  gap: var(--eia-space-4);
+  gap: 16px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-family: var(--eia-font-family, 'Segoe UI', sans-serif);
+  color: var(--eia-color-text, #242424);
+}
+
+.todo *,
+.todo *::before,
+.todo *::after {
+  box-sizing: border-box;
+}
+
+/* ========================================
+   상단 헤더
+======================================== */
+
+.todo__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.todo__heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.todo__subtitle {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--eia-color-text-muted, #666);
+}
+
+.todo__refresh {
+  padding: 7px 12px;
+  border: 1px solid var(--eia-color-border, #ddd);
+  border-radius: 5px;
+  background: var(--eia-color-bg, #fff);
+  color: var(--eia-color-text, #242424);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.todo__refresh:hover {
+  border-color: #0078d4;
+  background: #f0f7ff;
+}
+
+/* ========================================
+   전체 할 일 현황
+======================================== */
+
+.todo__summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.todo__summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--eia-color-border, #ddd);
+  border-radius: 8px;
+  background: var(--eia-color-bg, #fff);
+}
+
+.todo__summary span {
+  font-size: 12px;
+  color: var(--eia-color-text-muted, #666);
+}
+
+.todo__summary strong {
+  font-size: 24px;
+}
+
+.todo__summary > div:last-child strong {
+  color: #16803c;
+}
+
+/* ========================================
+   정렬 영역
+======================================== */
+
+.todo__toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.todo__toolbar > span {
+  font-size: 12px;
+  color: var(--eia-color-text-muted, #666);
+}
+
+.todo__toolbar select,
+.todo__status-select {
+  padding: 6px 8px;
+  border: 1px solid var(--eia-color-border, #ddd);
+  border-radius: 5px;
+  background: var(--eia-color-bg, #fff);
+  color: var(--eia-color-text, #242424);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* ========================================
+   캘린더 + 칸반 보드 통합 레이아웃
+======================================== */
+
+.todo__workspace {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.2fr)
+    minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.todo__workspace > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ========================================
+   칸반 보드
+======================================== */
+
+.todo__board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
 }
 
 .todo__column {
-  padding: var(--eia-space-3);
-  border-radius: var(--eia-radius-md);
-  background: var(--eia-color-surface);
+  min-width: 0;
+  min-height: 220px;
+  padding: 8px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--eia-color-surface, #f3f4f6);
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+/* 상태별 색상 */
+
+.todo__column--not_started {
+  --todo-status-color: #0078d4;
+}
+
+.todo__column--in_progress {
+  --todo-status-color: #d69e00;
+}
+
+.todo__column--done {
+  --todo-status-color: #16803c;
+}
+
+/* 드래그 대상 열 */
+
+.todo__column--drag-over {
+  border-color: var(--todo-status-color);
+  background: rgba(0, 120, 212, 0.08);
+}
+
+/* ========================================
+   칸반 열 제목
+======================================== */
+
+.todo__column-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.todo__status-dot {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--todo-status-color);
 }
 
 .todo__title {
-  margin: 0 0 var(--eia-space-2);
-  font-size: var(--eia-font-size-md);
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
+.todo__count {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 12px;
+  font-size: 11px;
+  background: var(--eia-color-bg, #fff);
+  color: var(--eia-color-text-muted, #666);
+}
+
+/* ========================================
+   할 일 카드
+======================================== */
+
 .todo__card {
-  margin-bottom: var(--eia-space-2);
-  padding: var(--eia-space-3);
-  border: 1px solid var(--eia-color-border);
-  border-radius: var(--eia-radius-sm);
-  background: var(--eia-color-bg);
+  min-width: 0;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid var(--eia-color-border, #ddd);
+  border-left: 4px solid var(--todo-status-color);
+  border-radius: 5px;
+  background: var(--eia-color-bg, #fff);
+  cursor: grab;
+  transition:
+    box-shadow 0.15s,
+    opacity 0.15s;
+}
+
+.todo__card:last-child {
+  margin-bottom: 0;
+}
+
+.todo__card:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.09);
+}
+
+.todo__card:active {
+  cursor: grabbing;
+}
+
+.todo__card--dragging {
+  opacity: 0.4;
+}
+
+/* 캘린더에서 선택된 카드 */
+
+.todo__card--selected {
+  outline: 2px solid #0078d4;
+  outline-offset: 2px;
+  background: #f0f7ff;
 }
 
 .todo__task {
-  margin: 0 0 var(--eia-space-1);
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.todo__sender {
+  margin: 0 0 8px;
+  font-size: 11px;
+  color: var(--eia-color-text-muted, #666);
+  overflow-wrap: anywhere;
+}
+
+/* ========================================
+   마감일 및 D-day
+======================================== */
+
+.todo__deadline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.todo__dday {
+  display: inline-block;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #e5f1fc;
+  color: #005a9e;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.todo__dday--urgent {
+  background: #fde7e9;
+  color: #b91c1c;
+}
+
+.todo__dday--done {
+  background: #dcfce7;
+  color: #16803c;
 }
 
 .todo__due {
-  margin: 0 0 var(--eia-space-2);
-  color: var(--eia-color-text-muted);
-  font-size: var(--eia-font-size-sm);
+  font-size: 11px;
+  color: var(--eia-color-text-muted, #666);
+}
+
+/* 원본 이메일 제목 */
+
+.todo__subject {
+  margin: 8px 0;
+  color: var(--eia-color-text-muted, #666);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 상태 변경 드롭다운 */
+
+.todo__status-select {
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.todo button:disabled,
+.todo select:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* ========================================
+   빈 상태 및 오류
+======================================== */
+
+.todo__empty {
+  padding: 20px 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--eia-color-text-muted, #666);
+  border: 1px dashed var(--eia-color-border, #ddd);
+  border-radius: 6px;
+}
+
+.todo__notice {
+  margin: 0;
+  font-size: 12px;
+  color: var(--eia-color-text-muted, #666);
 }
 
 .todo__error {
-  color: var(--eia-color-priority-high);
+  margin: 0;
+  padding: 10px;
+  border-radius: 5px;
+  background: #fde7e9;
+  color: #b91c1c;
+  font-size: 12px;
+}
+
+/* ========================================
+   캘린더 너비 제한
+======================================== */
+
+.todo .todo-calendar {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.todo .todo-calendar__scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* ========================================
+   반응형 레이아웃
+======================================== */
+
+/* 중간 크기 화면: 캘린더 위, 칸반 아래 */
+
+@media (max-width: 1100px) {
+  .todo__workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 좁은 사이드 패널 */
+
+@media (max-width: 700px) {
+  .todo__board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .todo__column {
+    min-height: 100px;
+  }
+
+  .todo__header {
+    flex-wrap: wrap;
+  }
+}
+
+
+/* ========================================
+   캘린더 고정 및 칸반 독립 스크롤
+======================================== */
+
+/* 스크롤바 디자인 */
+
+.todo__column {
+  scrollbar-width: thin;
+  scrollbar-color: #c8cdd3 transparent;
+}
+
+.todo__column::-webkit-scrollbar {
+  width: 6px;
+}
+
+.todo__column::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.todo__column::-webkit-scrollbar-thumb {
+  background: #c8cdd3;
+  border-radius: 8px;
+}
+
+.todo__column::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+
+/* 넓은 화면에서만 독립 스크롤 적용 */
+
+@media (min-width: 1101px) {
+
+  .todo__workspace {
+    align-items: start;
+  }
+
+  /* 캘린더 위치 고정 */
+
+  .todo .todo-calendar {
+    position: sticky;
+    top: 12px;
+    align-self: start;
+  }
+
+  /* 칸반 보드의 세 열 높이 통일 */
+
+  .todo__board {
+    align-items: stretch;
+  }
+
+  /* 각 열 독립 스크롤 */
+
+  .todo__column {
+    height: clamp(320px, calc(100dvh - 240px), 850px);
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+    padding-top: 0;
+  }
+
+  /* 스크롤해도 상태별 열 제목 유지 */
+
+  .todo__column-header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding: 12px 0;
+    margin-bottom: 8px;
+    background: var(--eia-color-surface, #f3f4f6);
+  }
+
+  /* 캘린더에서 카드 선택 시
+     고정된 열 제목에 가려지지 않도록 설정 */
+
+  .todo__card {
+    scroll-margin-top: 56px;
+    scroll-margin-bottom: 12px;
+  }
+}
+
+/* 좁은 화면에서는 기존 세로 스크롤 유지 */
+
+@media (max-width: 1100px) {
+
+  .todo .todo-calendar {
+    position: static;
+  }
+
+  .todo__column {
+    height: auto;
+    overflow: visible;
+  }
+
+  .todo__column-header {
+    position: static;
+  }
+}
+
+
+
+/* ========================================
+   할 일 추가 버튼
+======================================== */
+
+.todo__header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.todo__primary-button {
+  padding: 8px 14px;
+  border: 1px solid #0078d4;
+  border-radius: 5px;
+  background: #0078d4;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.todo__primary-button:hover:not(:disabled) {
+  background: #005a9e;
+  border-color: #005a9e;
+}
+
+/* ========================================
+   할 일 추가 및 수정 폼
+======================================== */
+
+.todo-dialog {
+  width: 100%;
+  max-width: 520px;
+  align-self: center;
+  padding: 22px;
+  border: 1px solid var(--eia-color-border, #ddd);
+  border-radius: 10px;
+  background: var(--eia-color-bg, #fff);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+}
+
+.todo-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.todo-dialog__header h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.todo-dialog__close {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--eia-color-text-muted, #666);
+  font-size: 25px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.todo-dialog__close:hover {
+  background: var(--eia-color-surface, #f5f5f5);
+}
+
+.todo-dialog__form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.todo-dialog__form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.todo-dialog__form input,
+.todo-dialog__form select {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--eia-color-border, #ddd);
+  border-radius: 5px;
+  background: var(--eia-color-bg, #fff);
+  color: var(--eia-color-text, #242424);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  box-sizing: border-box;
+}
+
+.todo-dialog__form input:focus,
+.todo-dialog__form select:focus {
+  outline: 2px solid #0078d4;
+  outline-offset: 1px;
+}
+
+.todo-dialog__form small {
+  color: var(--eia-color-text-muted, #666);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.todo-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.todo-dialog__cancel {
+  padding: 8px 14px;
+  border: 1px solid var(--eia-color-border, #ddd);
+  border-radius: 5px;
+  background: var(--eia-color-bg, #fff);
+  color: var(--eia-color-text, #242424);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* ========================================
+   직접 추가한 할 일 표시
+======================================== */
+
+.todo__manual-label {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #f0e8ff;
+  color: #6941a5;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* 마감 시간 */
+
+.todo__due-time {
+  margin: 0 0 8px;
+  color: var(--eia-color-text-muted, #666);
+  font-size: 11px;
+}
+
+/* ========================================
+   수정 및 삭제 버튼
+======================================== */
+
+.todo__card-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid
+    var(--eia-color-border, #ddd);
+}
+
+.todo__edit-button,
+.todo__delete-button {
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.todo__edit-button {
+  color: #0078d4;
+}
+
+.todo__edit-button:hover:not(:disabled) {
+  background: #e5f1fc;
+}
+
+.todo__delete-button {
+  color: #b91c1c;
+}
+
+.todo__delete-button:hover:not(:disabled) {
+  background: #fde7e9;
+}
+
+/* ========================================
+   삭제 확인 영역
+======================================== */
+
+.todo__delete-confirm {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid #f5c2c7;
+  border-radius: 5px;
+  background: #fff5f5;
+  color: #991b1b;
+}
+
+.todo__delete-confirm p {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.todo__delete-confirm > div {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.todo__delete-confirm button {
+  padding: 4px 6px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background: #fff;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+/* 좁은 화면 대응 */
+
+@media (max-width: 700px) {
+  .todo-dialog {
+    max-width: 100%;
+    padding: 16px;
+  }
+
+  .todo__header-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* ========================================
+   원본 이메일 열기
+======================================== */
+
+.todo__source-link {
+  display: block;
+  width: fit-content;
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #0078d4;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.todo__source-link:hover:not(:disabled) {
+  color: #005a9e;
+}
+
+.todo__source-link:focus-visible {
+  outline: 2px solid #0078d4;
+  outline-offset: 3px;
 }
