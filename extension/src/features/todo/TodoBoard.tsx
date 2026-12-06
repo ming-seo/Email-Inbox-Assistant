@@ -14,6 +14,7 @@ import type {
 
 import { TodoCalendar } from './TodoCalendar';
 import { AddTaskDialog } from './AddTaskDialog';
+import { openSourceMessage } from './open-message';
 
 import {
   manualTaskStore,
@@ -165,6 +166,13 @@ export function TodoBoard() {
   const [deletingId, setDeletingId] =
     useState<string | null>(null);
 
+  // 원본 이메일 열기
+  const [openingMessageId, setOpeningMessageId] =
+    useState<string | null>(null);
+
+  const [sourceError, setSourceError] =
+    useState<{ id: string; message: string } | null>(null);
+
   // 오래된 로딩 결과 무시
   const loadVersion = useRef(0);
 
@@ -174,7 +182,8 @@ export function TodoBoard() {
   const isBusy =
     savingId !== null ||
     dialogOpen ||
-    deletingId !== null;
+    deletingId !== null ||
+    openingMessageId !== null;
 
   // ========================================
   // 할 일 불러오기
@@ -362,6 +371,32 @@ export function TodoBoard() {
       setError(String(e));
     } finally {
       setSavingId(null);
+    }
+  }
+
+  // ========================================
+  // 원본 이메일 열기
+  // ========================================
+
+  async function handleOpenMessage(item: TodoItem) {
+    if (isBusy || isManualTask(item)) return;
+
+    setSourceError(null);
+    setOpeningMessageId(item.id);
+
+    try {
+      if (!item.sourceMessageId) {
+        throw new Error('원본 이메일 ID가 없습니다.');
+      }
+
+      await openSourceMessage(item.sourceMessageId);
+    } catch (e: unknown) {
+      setSourceError({
+        id: item.id,
+        message: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setOpeningMessageId(null);
     }
   }
 
@@ -706,6 +741,33 @@ export function TodoBoard() {
                           title={item.subject}
                         >
                           {item.subject}
+                        </p>
+                      )}
+
+                      {/* 원본 이메일 열기 버튼 */}
+                      {!manual && item.sourceMessageId && (
+                        <button
+                          type="button"
+                          className="todo__source-link"
+                          onClick={() => {
+                            void handleOpenMessage(item);
+                          }}
+                          disabled={isBusy}
+                          draggable={false}
+                        >
+                          {openingMessageId === item.id
+                            ? '메일 여는 중...'
+                            : '원본 메일 열기 ↗'}
+                        </button>
+                      )}
+
+                      {/* 원본 이메일 열기 실패 안내 */}
+                      {sourceError?.id === item.id && (
+                        <p
+                          className="todo__error"
+                          role="alert"
+                        >
+                          {sourceError.message}
                         </p>
                       )}
 

@@ -762,3 +762,32 @@
     justify-content: flex-end;
   }
 }
+
+/* ========================================
+   원본 이메일 열기
+======================================== */
+
+.todo__source-link {
+  display: block;
+  width: fit-content;
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #0078d4;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.todo__source-link:hover:not(:disabled) {
+  color: #005a9e;
+}
+
+.todo__source-link:focus-visible {
+  outline: 2px solid #0078d4;
+  outline-offset: 3px;
+}
