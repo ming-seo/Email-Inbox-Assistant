@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/shared/api';
 import { analysisCacheStore } from '@/shared/storage';
 import type { EmailAnalysis } from '@/shared/types';
-import { byDeadline, formatDeadline, getDeadline, isUrgent } from './deadline';
+import { byDeadline, formatDeadline, getDeadline, isInPriorityInbox, isUrgent } from './deadline';
 
 export interface PriorityInboxProps {
   /** 메일을 열 수 있는 환경(콘텐츠 스크립트)에서만 전달된다. 없으면 목록은 읽기 전용. */
@@ -35,9 +35,8 @@ export function PriorityInbox({ onOpen, unreadIds }: PriorityInboxProps) {
         setTotal(all.length);
         // 편지함 기준: "내가 해야 할 일이 있는 메일" (README의 required action).
         // 긴급도는 소속이 아니라 기한 칩 색과 정렬 순서로 드러낸다.
-        setAnalyses(
-          all.filter((a) => a.actionItems.length > 0 || a.priority.level === 'high').sort(byDeadline),
-        );
+        // 기한이 지난 메일은 끝난 일로 보고 뺀다.
+        setAnalyses(all.filter((a) => isInPriorityInbox(a)).sort(byDeadline));
       })
       .catch((e: unknown) => setError(String(e)))
       .finally(() => setLoading(false));

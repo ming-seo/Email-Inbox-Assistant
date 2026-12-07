@@ -16,7 +16,10 @@ export function isExcludedSender(sender: string): boolean {
 }
 
 /** 사람이 아니라 시스템이 보낸 메일로 보이는 발신인 */
-const SERVICE_SENDER = /no-?reply|donotreply|mailer|newsletter|notification|자동|메일서비스|회보/i;
+const SERVICE_SENDER = /no-?reply|donotreply|mailer|newsletter|notification|자동|메일서비스|회보|spam|스팸|quarantine|postmaster/i;
+
+/** 스팸 리포트·격리 알림처럼 처리할 일이 없는 시스템 알림 제목. [확인 필요] 실제 제목 형식 */
+const SYSTEM_NOTICE_SUBJECT = /spam\s*(report|notification)|스팸|quarantine|격리/i;
 
 /** 제목 앞머리의 대량 발송 꼬리표 */
 const BULLETIN_TAG = /^\s*\[(교내회보|공지|안내|홍보|뉴스레터|광고|학사)/;
@@ -105,13 +108,16 @@ export function scoreEmail(email: VisibleEmail, now = new Date()): Scored {
 
   const deadline = ACTION_KEYWORD.test(haystack) || URGENT_KEYWORD.test(haystack) ? extractDate(haystack, now) : null;
 
+  // 기한이 지난 메일은 끝난 일로 보고 우선순위·할 일에서 뺀다.
+  if (deadline && deadline.getTime() < now.getTime()) {
+    const label = `${deadline.getMonth() + 1}/${deadline.getDate()}`;
+    return { level: 'low', reason: `기한(${label})이 이미 지남`, deadline, actionItems: [] };
+  }
+
   if (deadline) {
     const days = daysBetween(now, deadline);
     const label = `${deadline.getMonth() + 1}/${deadline.getDate()}`;
-    if (days < 0) {
-      score += 1;
-      reasons.push(`기한(${label})이 이미 지남`);
-    } else if (days <= 1) {
+    if (days <= 1) {
       score += 4;
       reasons.push(`기한이 ${days === 0 ? '오늘' : '내일'}(${label})`);
     } else if (days <= 3) {
@@ -137,7 +143,11 @@ export function scoreEmail(email: VisibleEmail, now = new Date()): Scored {
     reasons.push('내가 처리해야 할 요청이 있음');
   }
 
-  const isService = SERVICE_SENDER.test(email.sender) || BULLETIN_TAG.test(email.subject);
+  // 자동 발송 메일과 공지성 메일([공지]·[안내]·[학사] 등)은 처리 요청 단어가 있어도
+  // 알리는 내용일 뿐이라 할 일로 만들지 않는다. 우선순위 점수는 그대로 매긴다.
+  const isAutomated = SERVICE_SENDER.test(email.sender) || SYSTEM_NOTICE_SUBJECT.test(email.subject);
+  const isAnnouncement = BULLETIN_TAG.test(email.subject);
+  const isService = isAutomated || isAnnouncement;
   if (isService) {
     score -= 3;
     reasons.push('단체 발송 메일');
@@ -153,7 +163,7 @@ export function scoreEmail(email: VisibleEmail, now = new Date()): Scored {
   const level: PriorityLevel = score >= 4 ? 'high' : score >= 2 ? 'medium' : 'low';
 
   const actionItems: ActionItem[] =
-    hasAction || deadline
+    (hasAction || deadline) && !isService
       ? [
           {
             id: `${email.messageId}-1`,

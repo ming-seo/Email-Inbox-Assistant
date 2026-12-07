@@ -6,6 +6,7 @@ import type { OutlookAdapter } from '@/adapter';
 import { api } from '@/shared/api';
 import { createIsolatedRoot } from '@/shared/ui/isolated-root';
 import { PriorityInbox } from './PriorityInbox';
+import { isInPriorityInbox } from './deadline';
 import inboxCss from './priority-inbox.css?inline';
 
 const NAV_ID = 'priority-inbox';
@@ -96,7 +97,7 @@ export function mountPriorityNav(ctx: ContentScriptContext, adapter: OutlookAdap
   const refreshCount = async () => {
     const all = await api.getAllAnalyses();
     // 편지함에 실제로 보이는 것과 같은 기준으로 센다.
-    highCount = all.filter((a) => a.actionItems.length > 0 || a.priority.level === 'high').length;
+    highCount = all.filter((a) => isInPriorityInbox(a)).length;
   };
 
   // 읽음 여부는 화면 DOM에만 있으므로 목록이 바뀔 때마다 다시 읽는다.

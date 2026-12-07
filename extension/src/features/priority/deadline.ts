@@ -32,7 +32,27 @@ export function formatDeadline(deadline: Date | null, now = new Date()): string 
   return `기한 ${date} · D-${days}`;
 }
 
-/** 오늘·내일·지난 기한이면 긴급으로 본다 */
+/**
+ * 기한이 모두 지난 메일인지. 분석 결과는 캐시되므로 분석 당시엔 남아 있던 기한도
+ * 시간이 지나면 넘어간다. 그래서 보여줄 때마다 다시 확인한다.
+ * 기한 없는 할 일이 하나라도 있으면 지난 것으로 보지 않는다.
+ */
+export function isExpired(analysis: EmailAnalysis, now = new Date()): boolean {
+  const items = analysis.actionItems;
+  if (items.length === 0) return false;
+  return items.every((item) => {
+    if (item.due === null) return false;
+    const t = new Date(item.due).getTime();
+    return !Number.isNaN(t) && t < now.getTime();
+  });
+}
+
+/** 우선순위 편지함에 들어가는 메일: 처리할 일이 있거나 '높음'이고, 기한이 지나지 않은 것 */
+export function isInPriorityInbox(analysis: EmailAnalysis, now = new Date()): boolean {
+  return (analysis.actionItems.length > 0 || analysis.priority.level === 'high') && !isExpired(analysis, now);
+}
+
+/** 오늘·내일 기한이면 긴급으로 본다 */
 export function isUrgent(deadline: Date | null, now = new Date()): boolean {
   return deadline !== null && daysUntil(deadline, now) <= 1;
 }

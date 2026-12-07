@@ -124,6 +124,12 @@ function formatDueTime(due: string | null): string {
   });
 }
 
+/** 기한(시각까지)이 이미 지났는지. 기한이 없으면 지나지 않은 것으로 본다. */
+function isPastDue(due: string | null, now: number): boolean {
+  const time = getDueTime(due);
+  return time !== null && time < now;
+}
+
 function getDueTime(due: string | null): number | null {
   if (!due) return null;
 
@@ -229,12 +235,17 @@ export function TodoBoard() {
       );
     }
 
-    setItems((previous) => [
-      ...(aiTasks ??
-        previous.filter((item) => !isManualTask(item))),
-      ...(manualTasks ??
-        previous.filter(isManualTask)),
-    ]);
+    // 기한이 지난 할 일은 끝난 일로 보고 보드·캘린더에서 뺀다.
+    const now = Date.now();
+
+    setItems((previous) =>
+      [
+        ...(aiTasks ??
+          previous.filter((item) => !isManualTask(item))),
+        ...(manualTasks ??
+          previous.filter(isManualTask)),
+      ].filter((item) => !isPastDue(item.due, now)),
+    );
 
     setError(
       errors.length > 0 ? errors.join(' / ') : null,

@@ -4,7 +4,7 @@ import { scoreEmail } from '@/features/priority/score';
 import { mockAnalyses } from '../../test/fixtures/mock-analyses';
 
 // 규칙 기반 분석. LLM 분석(server/ 경유)으로 바꿀 때 analyze()만 교체한다.
-const MODEL = 'rules-v6';
+const MODEL = 'rules-v9';
 
 /** 실제 메일이 하나라도 분석되면 샘플 메일은 섞지 않는다. */
 const FIXTURES_WHEN_EMPTY_ONLY = true;
