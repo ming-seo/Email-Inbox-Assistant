@@ -5,6 +5,7 @@ import { api } from '@/shared/api';
 import {
   actionItemStatusStore,
   analysisCacheStore,
+  dismissedActionItemsStore,
 } from '@/shared/storage';
 
 import type {
@@ -47,10 +48,25 @@ const COLUMNS: {
 type TodoItem = ActionItem & {
   sender: string;
   subject: string;
+  /** 원본 메일을 주소로 바로 열 때 쓰는 Outlook 대화 id */
+  conversationId?: string;
   manual?: true;
 };
 
 type SortOrder = 'due_asc' | 'due_desc';
+
+type BoardView = 'board' | 'optional';
+
+/** 메일 분석에서 "(선택) "을 붙여 준 선택 사항 */
+const OPTIONAL_PREFIX = /^\(선택\)\s*/;
+
+/**
+ * 아직 손대지 않은 선택 사항. 캘린더·칸반 대신 '선택 사항' 탭에만 보인다.
+ * 진행 중으로 옮기면 일반 할 일처럼 보드에 올라온다.
+ */
+function isOptionalItem(item: TodoItem): boolean {
+  return !isManualTask(item) && item.status === 'not_started' && OPTIONAL_PREFIX.test(item.task);
+}
 
 function isManualTask(item: TodoItem): item is ManualTask {
   return item.manual === true;
@@ -150,6 +166,8 @@ export function TodoBoard() {
   const [sortOrder, setSortOrder] =
     useState<SortOrder>('due_asc');
 
+  const [view, setView] = useState<BoardView>('board');
+
   const [draggedId, setDraggedId] =
     useState<string | null>(null);
 
@@ -219,6 +237,7 @@ export function TodoBoard() {
           ...item,
           sender: analysis.sender,
           subject: analysis.subject,
+          conversationId: analysis.conversationId,
         })),
       );
     } else {
@@ -276,12 +295,18 @@ export function TodoBoard() {
         void load();
       });
 
+    const stopDismissWatch =
+      dismissedActionItemsStore.watch(() => {
+        void load();
+      });
+
     return () => {
       ++loadVersion.current;
 
       stopStatusWatch();
       stopCacheWatch();
       stopManualWatch();
+      stopDismissWatch();
     };
   }, [load]);
 
@@ -355,7 +380,8 @@ export function TodoBoard() {
   }
 
   // ========================================
-  // 직접 추가한 할 일 삭제
+  // 할 일 삭제
+  // 직접 추가한 할 일은 지우고, 메일에서 뽑은 할 일은 목록에서만 뺀다(메일은 그대로).
   // ========================================
 
   async function removeTask(id: string) {
@@ -363,13 +389,17 @@ export function TodoBoard() {
 
     const item = items.find((task) => task.id === id);
 
-    if (!item || !isManualTask(item)) return;
+    if (!item) return;
 
     setSavingId(id);
     setError(null);
 
     try {
-      await deleteManualTask(id);
+      if (isManualTask(item)) {
+        await deleteManualTask(id);
+      } else {
+        await api.dismissActionItem(id);
+      }
 
       setDeletingId(null);
 
@@ -400,7 +430,11 @@ export function TodoBoard() {
         throw new Error('원본 이메일 ID가 없습니다.');
       }
 
-      await openSourceMessage(item.sourceMessageId);
+      await openSourceMessage(item.sourceMessageId, {
+        subject: item.subject,
+        sender: item.sender,
+        conversationId: item.conversationId,
+      });
     } catch (e: unknown) {
       setSourceError({
         id: item.id,
@@ -435,8 +469,20 @@ export function TodoBoard() {
   // 상태별 분류 및 마감일 정렬
   // ========================================
 
+  const boardItems = items.filter((item) => !isOptionalItem(item));
+  const optionalItems = items.filter(isOptionalItem).sort(compareDue);
+
+  function compareDue(a: TodoItem, b: TodoItem) {
+    const dateA = getDueTime(a.due);
+    const dateB = getDueTime(b.due);
+    if (dateA === null && dateB === null) return 0;
+    if (dateA === null) return 1;
+    if (dateB === null) return -1;
+    return dateA - dateB;
+  }
+
   function getColumnItems(status: ActionItemStatus) {
-    return items
+    return boardItems
       .filter((item) => item.status === status)
       .sort((a, b) => {
         const dateA = getDueTime(a.due);
@@ -451,6 +497,112 @@ export function TodoBoard() {
           ? dateA - dateB
           : dateB - dateA;
       });
+  }
+
+  // ========================================
+  // 선택 사항 목록
+  // ========================================
+
+  function renderOptionalList() {
+    return (
+      <section className="todo__optional" aria-label="선택 사항">
+        <p className="todo__notice">
+          메일에서 찾은 신청·모집 같은 선택 사항입니다. 하기로 했다면 진행 중으로 옮겨 보드에서 관리하세요.
+        </p>
+
+        {optionalItems.length === 0 && (
+          <div className="todo__empty">선택 사항이 없습니다.</div>
+        )}
+
+        {optionalItems.map((item) => (
+          <article
+            key={item.id}
+            className="todo__card todo__card--optional"
+          >
+            <p className="todo__task">
+              {item.task.replace(OPTIONAL_PREFIX, '')}
+            </p>
+
+            <p className="todo__sender">{item.sender}</p>
+
+            {item.due && (
+              <div className="todo__deadline">
+                <span className="todo__dday">{getDDay(item.due)}</span>
+                <span className="todo__due">{formatDue(item.due)}</span>
+              </div>
+            )}
+
+            {item.subject && (
+              <p className="todo__subject" title={item.subject}>
+                {item.subject}
+              </p>
+            )}
+
+            {item.sourceMessageId && (
+              <button
+                type="button"
+                className="todo__source-link"
+                onClick={() => {
+                  void handleOpenMessage(item);
+                }}
+                disabled={isBusy}
+              >
+                {openingMessageId === item.id ? '메일 여는 중...' : '원본 메일 열기 ↗'}
+              </button>
+            )}
+
+            {sourceError?.id === item.id && (
+              <p className="todo__error" role="alert">
+                {sourceError.message}
+              </p>
+            )}
+
+            <div className="todo__card-actions">
+              <button
+                type="button"
+                className="todo__edit-button"
+                onClick={() => void changeStatus(item.id, 'in_progress')}
+                disabled={isBusy}
+              >
+                진행 중으로 옮기기
+              </button>
+
+              <button
+                type="button"
+                className="todo__delete-button"
+                onClick={() => setDeletingId(item.id)}
+                disabled={isBusy}
+              >
+                삭제
+              </button>
+            </div>
+
+            {deletingId === item.id && (
+              <div className="todo__delete-confirm">
+                <p>이 선택 사항을 목록에서 지울까요? 원본 메일은 그대로 남습니다.</p>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setDeletingId(null)}
+                    disabled={savingId !== null}
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    className="todo__delete-button"
+                    onClick={() => void removeTask(item.id)}
+                    disabled={savingId !== null}
+                  >
+                    삭제하기
+                  </button>
+                </div>
+              </div>
+            )}
+          </article>
+        ))}
+      </section>
+    );
   }
 
   // ========================================
@@ -503,31 +655,54 @@ export function TodoBoard() {
         />
       )}
 
+      {/* 할 일 / 선택 사항 탭 */}
+      <div className="todo__tabs" role="tablist" aria-label="할 일 보기">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'board'}
+          className={`todo__tab ${view === 'board' ? 'todo__tab--active' : ''}`}
+          onClick={() => setView('board')}
+        >
+          할 일 <span className="todo__tab-count">{boardItems.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'optional'}
+          className={`todo__tab ${view === 'optional' ? 'todo__tab--active' : ''}`}
+          onClick={() => setView('optional')}
+        >
+          선택 사항 <span className="todo__tab-count">{optionalItems.length}</span>
+        </button>
+      </div>
+
+      {view === 'board' && (<>
       {/* 전체 할 일 현황 */}
       <div className="todo__summary">
         <div>
           <span>전체</span>
-          <strong>{items.length}</strong>
+          <strong>{boardItems.length}</strong>
         </div>
 
         <div>
           <span>미완료</span>
           <strong>
-            {items.filter((item) => item.status !== 'done').length}
+            {boardItems.filter((item) => item.status !== 'done').length}
           </strong>
         </div>
 
         <div>
           <span>완료</span>
           <strong>
-            {items.filter((item) => item.status === 'done').length}
+            {boardItems.filter((item) => item.status === 'done').length}
           </strong>
         </div>
       </div>
 
       {/* 정렬 옵션 */}
       <div className="todo__toolbar">
-        <span>총 {items.length}개의 할 일</span>
+        <span>총 {boardItems.length}개의 할 일</span>
 
         <select
           aria-label="할 일 정렬"
@@ -546,6 +721,8 @@ export function TodoBoard() {
         </select>
       </div>
 
+      </>)}
+
       {/* 로딩 및 오류 메시지 */}
       {loading && (
         <p className="todo__notice">
@@ -559,12 +736,15 @@ export function TodoBoard() {
         </p>
       )}
 
+      {view === 'optional' && renderOptionalList()}
+
       {/* 캘린더 + 칸반 보드 */}
+      {view === 'board' && (
       <div className="todo__workspace">
 
         {/* 캘린더 */}
         <TodoCalendar
-          items={items}
+          items={boardItems}
           onItemClick={focusItem}
         />
 
@@ -801,59 +981,59 @@ export function TodoBoard() {
                         ))}
                       </select>
 
-                      {/* 직접 추가한 할 일 수정 및 삭제 */}
-                      {isManualTask(item) && (
-                        <>
-                          <div className="todo__card-actions">
+                      {/* 수정(직접 추가한 할 일만) 및 삭제 */}
+                      <div className="todo__card-actions">
+                        {isManualTask(item) && (
+                          <button
+                            type="button"
+                            className="todo__edit-button"
+                            onClick={() => openEditDialog(item)}
+                            disabled={isBusy}
+                          >
+                            수정
+                          </button>
+                        )}
 
+                        <button
+                          type="button"
+                          className="todo__delete-button"
+                          onClick={() => setDeletingId(item.id)}
+                          disabled={isBusy}
+                        >
+                          삭제
+                        </button>
+                      </div>
+
+                      {/* 삭제 확인 */}
+                      {deletingId === item.id && (
+                        <div className="todo__delete-confirm">
+
+                          <p>
+                            {isManualTask(item)
+                              ? '이 할 일을 삭제할까요?'
+                              : '이 할 일을 목록에서 지울까요? 원본 메일은 그대로 남습니다.'}
+                          </p>
+
+                          <div>
                             <button
                               type="button"
-                              className="todo__edit-button"
-                              onClick={() => openEditDialog(item)}
-                              disabled={isBusy}
+                              onClick={() => setDeletingId(null)}
+                              disabled={savingId !== null}
                             >
-                              수정
+                              취소
                             </button>
 
                             <button
                               type="button"
                               className="todo__delete-button"
-                              onClick={() => setDeletingId(item.id)}
-                              disabled={isBusy}
+                              onClick={() => void removeTask(item.id)}
+                              disabled={savingId !== null}
                             >
-                              삭제
+                              삭제하기
                             </button>
-
                           </div>
 
-                          {/* 삭제 확인 */}
-                          {deletingId === item.id && (
-                            <div className="todo__delete-confirm">
-
-                              <p>이 할 일을 삭제할까요?</p>
-
-                              <div>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeletingId(null)}
-                                  disabled={savingId !== null}
-                                >
-                                  취소
-                                </button>
-
-                                <button
-                                  type="button"
-                                  className="todo__delete-button"
-                                  onClick={() => void removeTask(item.id)}
-                                  disabled={savingId !== null}
-                                >
-                                  삭제하기
-                                </button>
-                              </div>
-
-                            </div>
-                          )}
-                        </>
+                        </div>
                       )}
 
                     </article>
@@ -868,6 +1048,7 @@ export function TodoBoard() {
         {/* 칸반 보드 끝 */}
 
       </div>
+      )}
       {/* 캘린더 + 칸반 보드 끝 */}
 
     </div>

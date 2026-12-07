@@ -14,6 +14,8 @@ export interface ActionItem {
 }
 
 export interface EmailAnalysis {
+  /** 사용자가 메일을 열었을 때 본문 전체로 다시 분석했는지 (본문 자체는 저장하지 않는다) */
+  analyzedFromBody?: boolean;
   body?: string;
   bodyTruncated?: boolean;
   webLink?: string;

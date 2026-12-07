@@ -10,6 +10,14 @@ export interface CalendarDayCell {
  * Outlook 화면과 닿는 유일한 경계. 기능 코드는 이 인터페이스만 쓰고 Outlook DOM을 직접 건드리지 않는다.
  * 새 함수가 필요하면 조민서에게 제안한다.
  */
+/** 읽기 창에 열린 메일 */
+export interface OpenMessage {
+  /** 주소창 /mail/<폴더>/id/<대화 id>의 대화 id. 목록 행의 data-convid와 같다. */
+  conversationId: string;
+  subject: string;
+  body: string;
+}
+
 /** messageId로 못 찾을 때 쓰는 보조 단서 (제목·발신인은 화면에 그대로 보인다) */
 export interface MessageHint {
   subject?: string;
@@ -28,6 +36,13 @@ export interface NavItemOptions {
 export interface OutlookAdapter {
   /** 수신함 목록에서 지금 화면에 렌더링된 메일들 */
   getVisibleEmails(): VisibleEmail[];
+  /**
+   * 지금 읽기 창에 열려 있는 메일. 본문이 아직 안 그려졌거나 메일이 열려 있지 않으면 null.
+   * 대화(스레드)면 화면에 펼쳐진 메일 본문을 모두 이어 붙인다.
+   */
+  getOpenMessage(): OpenMessage | null;
+  /** 지금 받은 편지함을 보고 있는지 (다른 폴더·검색 결과면 false) */
+  isInboxView(): boolean;
   /**
    * 목록을 위에서부터 훑어 최근 메일을 limit개까지 모은다. 끝나면 원래 스크롤 위치로 되돌린다.
    * 가상 스크롤이라 화면에 그려진 행만 읽을 수 있어서 직접 스크롤하며 모아야 한다.

@@ -1,10 +1,33 @@
 // 분석 결과에서 "기한"을 뽑아내고 사람이 읽을 형태로 바꾼다.
-// 지금은 actionItems 중 가장 이른 due를 기한으로 본다. OAuth 연결 후 본문 기반 추출로 교체 예정.
-import type { EmailAnalysis } from '@/shared/types';
+// 할 일 보드와 같은 기준을 쓴다: 완료했거나 기한이 지난 할 일은 끝난 일로 본다.
+import type { ActionItem, EmailAnalysis } from '@/shared/types';
 
-/** 가장 이른 마감. 할 일이 없거나 기한이 모두 없으면 null */
-export function getDeadline(analysis: EmailAnalysis): Date | null {
-  const dues = analysis.actionItems
+/** 아직 남은 할 일: 완료하지 않았고 기한이 지나지 않은 것 (기한 없음 포함) */
+export function pendingItems(analysis: EmailAnalysis, now = new Date()): ActionItem[] {
+  return analysis.actionItems.filter((item) => {
+    if (item.status === 'done') return false;
+    if (item.due === null) return true;
+    const t = new Date(item.due).getTime();
+    return Number.isNaN(t) || t >= now.getTime();
+  });
+}
+
+/**
+ * 아직 손대지 않은 선택 사항("(선택) ..."). 할 일 보드의 '선택 사항' 탭에만 보이고
+ * 우선순위 편지함에는 넣지 않는다. 진행 중으로 옮기면 일반 할 일로 본다.
+ */
+export function isOptionalItem(item: ActionItem): boolean {
+  return item.status === 'not_started' && /^\(선택\)/.test(item.task);
+}
+
+/** 남은 할 일 중 선택 사항이 아닌 것 */
+export function requiredPendingItems(analysis: EmailAnalysis, now = new Date()): ActionItem[] {
+  return pendingItems(analysis, now).filter((item) => !isOptionalItem(item));
+}
+
+/** 남은 할 일(선택 사항 제외) 중 가장 이른 마감. 없으면 null */
+export function getDeadline(analysis: EmailAnalysis, now = new Date()): Date | null {
+  const dues = requiredPendingItems(analysis, now)
     .map((item) => item.due)
     .filter((due): due is string => due !== null)
     .map((due) => new Date(due))
@@ -33,23 +56,17 @@ export function formatDeadline(deadline: Date | null, now = new Date()): string 
 }
 
 /**
- * 기한이 모두 지난 메일인지. 분석 결과는 캐시되므로 분석 당시엔 남아 있던 기한도
- * 시간이 지나면 넘어간다. 그래서 보여줄 때마다 다시 확인한다.
- * 기한 없는 할 일이 하나라도 있으면 지난 것으로 보지 않는다.
+ * 할 일이 있었지만 모두 끝난 메일인지 (완료했거나 기한이 지남).
+ * 분석 결과는 캐시되므로 분석 당시엔 남아 있던 기한도 시간이 지나면 넘어간다. 그래서 보여줄 때마다 다시 확인한다.
  */
 export function isExpired(analysis: EmailAnalysis, now = new Date()): boolean {
-  const items = analysis.actionItems;
-  if (items.length === 0) return false;
-  return items.every((item) => {
-    if (item.due === null) return false;
-    const t = new Date(item.due).getTime();
-    return !Number.isNaN(t) && t < now.getTime();
-  });
+  return analysis.actionItems.length > 0 && pendingItems(analysis, now).length === 0;
 }
 
-/** 우선순위 편지함에 들어가는 메일: 처리할 일이 있거나 '높음'이고, 기한이 지나지 않은 것 */
+/** 우선순위 편지함에 들어가는 메일: 선택 사항이 아닌 남은 할 일이 있거나, 할 일 없이 '높음'인 것 */
 export function isInPriorityInbox(analysis: EmailAnalysis, now = new Date()): boolean {
-  return (analysis.actionItems.length > 0 || analysis.priority.level === 'high') && !isExpired(analysis, now);
+  if (analysis.actionItems.length > 0) return requiredPendingItems(analysis, now).length > 0;
+  return analysis.priority.level === 'high';
 }
 
 /** 오늘·내일 기한이면 긴급으로 본다 */

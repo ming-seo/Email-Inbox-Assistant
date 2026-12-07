@@ -7,7 +7,13 @@ export interface Protocol {
   'chat:ask': { req: { messages: { role: 'user' | 'assistant'; content: string }[]; timezone: string; emails: VisibleEmail[]; keyword?: string }; res: { answer: string; sources: EmailAnalysis[]; total: number; included: number; scope?: string } };
   'analyses:getAll': { req: Record<string, never>; res: EmailAnalysis[] };
   'analyses:getForEmails': { req: { emails: VisibleEmail[]; keyword?: string }; res: EmailAnalysis[] };
+  /** 받은 편지함 최근 메일 목록을 분석하고, 목록에서 사라진 메일·오래된 결과를 정리한다. */
+  'analyses:syncInbox': { req: { emails: VisibleEmail[] }; res: EmailAnalysis[] };
+  /** 사용자가 연 메일의 본문 전체로 그 메일을 다시 분석한다. 본문은 저장하지 않는다. */
+  'analyses:refineWithBody': { req: { conversationId?: string; subject: string; body: string }; res: EmailAnalysis | null };
   'actionItem:setStatus': { req: { id: string; status: ActionItemStatus }; res: null };
+  /** AI가 만든 할 일을 목록에서 지운다(해당 없음). */
+  'actionItem:dismiss': { req: { id: string }; res: null };
 }
 
 export type MessageType = keyof Protocol;

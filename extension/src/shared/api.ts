@@ -19,5 +19,8 @@ export const api = {
   askChat: (messages: { role: 'user' | 'assistant'; content: string }[], timezone: string, emails: VisibleEmail[], keyword?: string) => send('chat:ask', { messages, timezone, emails, keyword }),
   getAllAnalyses: () => send('analyses:getAll', {}),
   getAnalysesForEmails: (emails: VisibleEmail[]) => send('analyses:getForEmails', { emails }),
+  refineWithBody: (opened: { conversationId?: string; subject: string; body: string }) => send('analyses:refineWithBody', opened),
+  syncInbox: (emails: VisibleEmail[]) => send('analyses:syncInbox', { emails }),
   setActionItemStatus: (id: string, status: ActionItemStatus) => send('actionItem:setStatus', { id, status }),
+  dismissActionItem: (id: string) => send('actionItem:dismiss', { id }),
 };

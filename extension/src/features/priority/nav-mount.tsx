@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { ContentScriptContext } from '#imports';
 import type { OutlookAdapter } from '@/adapter';
 import { api } from '@/shared/api';
+import { actionItemStatusStore, analysisCacheStore, dismissedActionItemsStore } from '@/shared/storage';
 import { createIsolatedRoot } from '@/shared/ui/isolated-root';
 import { PriorityInbox } from './PriorityInbox';
 import { isInPriorityInbox } from './deadline';
@@ -12,9 +13,11 @@ import inboxCss from './priority-inbox.css?inline';
 const NAV_ID = 'priority-inbox';
 const RE_INJECT_MS = 1500;
 /** 처음 한 번 훑어서 채워 둘 메일 수 */
-const PREFETCH_COUNT = 100;
+const PREFETCH_COUNT = 300;
 /** Outlook 목록이 처음 그려질 때까지 기다리는 시간 */
 const PREFETCH_DELAY_MS = 2500;
+/** 목록이 안 보일 때 다시 시도하는 횟수 (약 2분) */
+const PREFETCH_MAX_TRIES = 48;
 
 export function mountPriorityNav(ctx: ContentScriptContext, adapter: OutlookAdapter) {
   let open = false;
@@ -118,10 +121,33 @@ export function mountPriorityNav(ctx: ContentScriptContext, adapter: OutlookAdap
   };
 
   // 사용자가 직접 스크롤하기 전에도 편지함이 차 있도록 최근 메일을 미리 모아 분석한다.
+  // 받은 편지함이 아닌 곳에서 열었으면 받은 편지함으로 올 때까지 기다린다.
+  // 모은 목록으로 분석 캐시를 맞춘다(목록에서 사라진 메일·오래된 결과 정리).
+  // 창을 막 열면 Outlook이 목록을 늦게 그리기도 하므로, 목록이 보일 때까지 다시 시도한다.
+  let prefetchTries = 0;
+  const retryPrefetch = () => {
+    if (++prefetchTries > PREFETCH_MAX_TRIES) {
+      console.warn('[priority] 메일 목록을 찾지 못해 미리 분석을 건너뜀');
+      return;
+    }
+    prefetchTimer = setTimeout(() => void prefetch().catch(console.error), PREFETCH_DELAY_MS);
+  };
   const prefetch = async () => {
+    // 다른 폴더에 있으면 받은 편지함으로 올 때까지 계속 기다린다.
+    if (!adapter.isInboxView()) {
+      prefetchTimer = setTimeout(() => void prefetch().catch(console.error), PREFETCH_DELAY_MS);
+      return;
+    }
+    if (adapter.getVisibleEmails().length === 0) {
+      retryPrefetch();
+      return;
+    }
     const emails = await adapter.collectRecentEmails(PREFETCH_COUNT);
-    if (emails.length === 0) return;
-    await api.getAnalysesForEmails(emails);
+    if (emails.length === 0) {
+      retryPrefetch();
+      return;
+    }
+    await api.syncInbox(emails);
     await refreshCount();
     ensureNav();
     refreshUnread();
@@ -134,7 +160,7 @@ export function mountPriorityNav(ctx: ContentScriptContext, adapter: OutlookAdap
     );
   };
 
-  const prefetchTimer = setTimeout(() => void prefetch().catch(console.error), PREFETCH_DELAY_MS);
+  let prefetchTimer = setTimeout(() => void prefetch().catch(console.error), PREFETCH_DELAY_MS);
 
   console.info('[priority] nav mount 시작');
   document.addEventListener('click', onDocumentClick, true);
@@ -142,10 +168,11 @@ export function mountPriorityNav(ctx: ContentScriptContext, adapter: OutlookAdap
   const onResize = () => open && positionOverlay();
   window.addEventListener('resize', onResize);
 
-  const stopObserving = adapter.observeListChanges(() => {
-    refreshUnread();
-    void refreshCount().catch(console.error);
-  });
+  const stopObserving = adapter.observeListChanges(refreshUnread);
+  // 분석은 목록이 바뀐 뒤 몇 초 걸려 끝나므로, 개수는 분석 결과가 저장될 때 다시 센다.
+  const recount = () => void refreshCount().then(ensureNav).catch(console.error);
+  const stopWatches = [analysisCacheStore.watch(recount), actionItemStatusStore.watch(recount), dismissedActionItemsStore.watch(recount)];
+  const stopCacheWatch = () => stopWatches.forEach((stop) => stop());
 
   refreshUnread();
   void refreshCount().then(ensureNav).catch(console.error);
@@ -154,6 +181,7 @@ export function mountPriorityNav(ctx: ContentScriptContext, adapter: OutlookAdap
     clearInterval(timer);
     clearTimeout(prefetchTimer);
     stopObserving();
+    stopCacheWatch();
     document.removeEventListener('click', onDocumentClick, true);
     window.removeEventListener('resize', onResize);
     removeNav?.();

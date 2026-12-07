@@ -2,15 +2,37 @@ import { answerChat } from './chat.mjs';
 import { browser } from '#imports';
 import type { EmailAnalysis } from '@/shared/types';
 import type { Handlers } from '@/shared/protocol';
-import { actionItemStatusStore } from '@/shared/storage';
-import { analyzeEmails, getAllAnalyses } from './pipeline';
+import { actionItemStatusStore, dismissedActionItemsStore } from '@/shared/storage';
+import { mergeDuplicates } from './duplicates';
+import { analyzeEmails, getAllAnalyses, refineWithBody, syncInbox } from './pipeline';
 
+/** 사용자가 바꾼 할 일 상태를 반영하고, 지운 할 일은 뺀다. */
 async function withStatusOverrides(analyses: EmailAnalysis[]): Promise<EmailAnalysis[]> {
   const overrides = await actionItemStatusStore.getValue();
-  return analyses.map((a) => ({
-    ...a,
-    actionItems: a.actionItems.map((item) => ({ ...item, status: overrides[item.id] ?? item.status })),
-  }));
+  const dismissed = new Set(await dismissedActionItemsStore.getValue());
+  return analyses.map((a) => {
+    const actionItems = a.actionItems
+      .filter((item) => !dismissed.has(item.id))
+      .map((item) => ({ ...item, status: overrides[item.id] ?? item.status }));
+    // 할 일을 전부 지운 메일은 사용자가 처리할 게 없다고 판단한 것이므로 우선순위도 내린다.
+    const allDismissed = a.actionItems.length > 0 && actionItems.length === 0;
+    return {
+      ...a,
+      actionItems,
+      priority: allDismissed ? { level: 'low', reason: '할 일 보드에서 지움' } : a.priority,
+    };
+  });
+}
+
+/**
+ * 화면에 보낼 분석 결과. 사용자 상태를 반영하고 같은 공지가 여러 번 온 메일의 할 일을 하나로 합친다.
+ * 일부 메일만 요청해도 합치는 기준은 전체 결과로 잡아야 해서 저장된 전체를 함께 본다.
+ */
+async function present(analyses: EmailAnalysis[]): Promise<EmailAnalysis[]> {
+  const byId = new Map((await getAllAnalyses()).map((a) => [a.messageId, a]));
+  for (const a of analyses) byId.set(a.messageId, a);
+  const merged = new Map(mergeDuplicates(await withStatusOverrides([...byId.values()])).map((a) => [a.messageId, a]));
+  return analyses.map((a) => merged.get(a.messageId)!);
 }
 
 export const handlers: Handlers = {
@@ -37,13 +59,24 @@ export const handlers: Handlers = {
     }
     return { answer: result.answer, sources: emails.filter(e => result.sourceMessageIds.includes(e.messageId)), total: all.length, included: emails.length };
   },
-  'analyses:getAll': async () => withStatusOverrides(await getAllAnalyses()),
+  'analyses:syncInbox': async ({ emails }) => present(await syncInbox(emails)),
+  'analyses:refineWithBody': async (opened) => {
+    const refined = await refineWithBody(opened);
+    return refined ? (await present([refined]))[0]! : null;
+  },
+  'analyses:getAll': async () => present(await getAllAnalyses()),
 
-  'analyses:getForEmails': async ({ emails }) => withStatusOverrides(await analyzeEmails(emails)),
+  'analyses:getForEmails': async ({ emails }) => present(await analyzeEmails(emails)),
 
   'actionItem:setStatus': async ({ id, status }) => {
     const overrides = await actionItemStatusStore.getValue();
     await actionItemStatusStore.setValue({ ...overrides, [id]: status });
+    return null;
+  },
+
+  'actionItem:dismiss': async ({ id }) => {
+    const dismissed = await dismissedActionItemsStore.getValue();
+    if (!dismissed.includes(id)) await dismissedActionItemsStore.setValue([...dismissed, id]);
     return null;
   },
 };

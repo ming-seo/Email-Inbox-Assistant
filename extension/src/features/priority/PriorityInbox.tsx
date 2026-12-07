@@ -1,7 +1,7 @@
 // 우선순위 편지함 (담당: 성준용) — 높음으로 분류된 메일만 기한순으로 모아 보여준다.
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/shared/api';
-import { analysisCacheStore } from '@/shared/storage';
+import { actionItemStatusStore, analysisCacheStore, dismissedActionItemsStore } from '@/shared/storage';
 import type { EmailAnalysis } from '@/shared/types';
 import { byDeadline, formatDeadline, getDeadline, isInPriorityInbox, isUrgent } from './deadline';
 
@@ -44,7 +44,9 @@ export function PriorityInbox({ onOpen, unreadIds }: PriorityInboxProps) {
 
   useEffect(() => {
     load();
-    return analysisCacheStore.watch(load);
+    // 할 일 보드에서 상태를 바꾸거나 지워도 바로 반영한다.
+    const stops = [analysisCacheStore.watch(load), actionItemStatusStore.watch(load), dismissedActionItemsStore.watch(load)];
+    return () => stops.forEach((stop) => stop());
   }, [load]);
 
   const handleOpen = async (analysis: EmailAnalysis) => {

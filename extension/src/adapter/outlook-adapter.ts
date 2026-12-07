@@ -15,6 +15,9 @@ const SELECTORS = {
   navTree: '[role="tree"]',
   navItem: '[role="treeitem"]',
   listPane: '[role="listbox"]',
+  // 읽기 창 (2026-12-08 확인, 한국어 UI). 본문은 role="document" aria-label="메시지 본문"인 요소.
+  messageBody: '[id^="UniqueMessageBody"]',
+  openSubject: '[id^="CONV_"][id$="_SUBJECT"]',
 };
 
 // [확인 필요] 영어 UI는 "Wed 2026-12-02 9:15 PM" 형식일 것으로 가정
@@ -23,7 +26,8 @@ const DATE_TITLE = /(\d{4})-(\d{2})-(\d{2})\s+(?:(오전|오후|AM|PM)\s+)?(\d{1
 const INJECTED_ATTR = 'data-eia-slot';
 const NAV_ATTR = 'data-eia-nav';
 const CHANGE_DEBOUNCE_MS = 300;
-const MAX_SCROLL_STEPS = 40;
+// 창이 작으면 한 번에 보이는 행이 적어 300개를 모으려면 여유가 필요하다.
+const MAX_SCROLL_STEPS = 60;
 const SCROLL_SETTLE_MS = 250;
 const CLICK_SETTLE_MS = 60;
 
@@ -43,8 +47,9 @@ function delay(ms: number): Promise<void> {
  * 먼저 SPA 내비게이션을 시도하고, 라우터가 안 받아주면 실제 이동으로 넘어간다.
  */
 async function openByUrl(conversationId: string): Promise<boolean> {
-  const folder = location.pathname.split('/')[2] || 'inbox';
-  const target = `/mail/${folder}/id/${encodeURIComponent(conversationId)}`;
+  // 분석 대상은 받은 편지함뿐이라 지금 보고 있는 폴더와 상관없이 받은 편지함 경로로 연다.
+  // [확인 필요] 메일이 다른 폴더로 옮겨진 경우에도 이 주소로 열리는지
+  const target = `/mail/inbox/id/${encodeURIComponent(conversationId)}`;
   if (location.pathname === target) return true;
 
   history.pushState({}, '', target);
@@ -289,7 +294,31 @@ function isOwnMutation(m: MutationRecord): boolean {
   return nodes.length > 0 && nodes.every((n) => n instanceof Element && n.hasAttribute(INJECTED_ATTR));
 }
 
+/** 대화(스레드)의 메일 본문 여러 개를 이을 때 쓰는 구분선 */
+const BODY_SEPARATOR = '\n\n---\n\n';
+
 export const outlookAdapter: OutlookAdapter = {
+  getOpenMessage() {
+    const id = /\/id\/([^/?#]+)/.exec(location.pathname)?.[1];
+    if (!id) return null;
+    const body = Array.from(document.querySelectorAll<HTMLElement>(SELECTORS.messageBody))
+      .map((el) => (el.innerText ?? '').trim())
+      .filter(Boolean)
+      .join(BODY_SEPARATOR);
+    if (!body) return null;
+    const subjectEl = document.querySelector<HTMLElement>(SELECTORS.openSubject);
+    return {
+      conversationId: decodeURIComponent(id),
+      subject: (subjectEl?.getAttribute('title') || subjectEl?.textContent || '').trim(),
+      body,
+    };
+  },
+
+  isInboxView() {
+    // [확인 필요] 받은 편지함 주소: /mail/, /mail/inbox, /mail/inbox/id/..., 계정 번호가 붙은 /mail/0/inbox
+    return /^\/mail\/(?:\d+\/)?(?:inbox(?:\/|$)|$)/i.test(location.pathname);
+  },
+
   getVisibleEmails() {
     return getRows()
       .map(parseRow)

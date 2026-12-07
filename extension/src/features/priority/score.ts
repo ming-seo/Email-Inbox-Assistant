@@ -26,16 +26,25 @@ const BULLETIN_TAG = /^\s*\[(교내회보|공지|안내|홍보|뉴스레터|광�
 
 /** 내가 무언가 해야 한다는 신호 */
 const ACTION_KEYWORD =
-  /마감|제출|신청|등록|접수|회신|응답|답변|확인\s*요망|필수|승인|서명|투표|예약|면접|납부|반납|기한|deadline|due|rsvp|respond|submit|required/i;
+  /마감|제출|신청|등록|접수|회신|응답|답변|확인\s*요망|필수|승인|서명|투표|예약|면접|납부|반납|기한|참석|이수|오리엔테이션|deadline|due|rsvp|respond|submit|required|attend/i;
 
 /** 읽기만 하면 되는 정보성 신호 */
 const INFO_KEYWORD = /세미나|특강|소식|뉴스|홍보|채용\s*공고|이벤트|초대|newsletter|digest/i;
+
+/** 하고 싶은 사람만 하면 되는 일 */
+const OPTIONAL_HINT = /관심\s*(이\s*)?있는|희망자|원하는\s*(분|학생)|희망하는|자율\s*참여|선택\s*사항/;
 
 const URGENT_KEYWORD = /긴급|urgent|오늘\s*까지|마감\s*임박|즉시|asap/i;
 
 function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
+
+/** 월/일 표기. 앞뒤가 숫자·점·슬래시로 이어지면(버전 번호, 소수, 전화번호 등) 잡지 않는다. */
+const MONTH_DAY = /(?<![\d./])(\d{1,2})\s*([/.]|월)\s*(\d{1,2})(?![\d./])\s*일?/g;
+
+/** 숫자/숫자 바로 뒤에 오면 날짜가 아니라 분수·비율로 보는 말 */
+const NOT_A_DATE_AFTER = /^\s*(?:선(?![착발정거])|이상|이하|이내|미만|초과|지점|등분|배|%|퍼센트|점(?![검심])|만점|학점)/;
 
 /**
  * 텍스트에서 날짜를 찾는다. 연도가 없으면 가장 가까운 미래로 본다.
@@ -46,16 +55,20 @@ export function extractDate(text: string, now = new Date()): Date | null {
   if (/내일\s*까지|tomorrow/i.test(text)) return endOfDay(addDays(now, 1));
   if (/모레\s*까지/.test(text)) return endOfDay(addDays(now, 2));
 
-  const iso = text.match(/(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})/);
+  // "2026-12-09", "2026.12.9", "2026. 12. 9(수)"
+  const iso = text.match(/(20\d{2})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})/);
   if (iso) return withTime(new Date(+iso[1]!, +iso[2]! - 1, +iso[3]!), text);
 
-  // 11/20, 11.20, 11월 20일
-  const md = text.match(/(\d{1,2})\s*(?:[/.]|월)\s*(\d{1,2})\s*일?/);
-  if (md) {
-    const month = +md[1]! - 1;
-    const day = +md[2]!;
-    if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+  // 11/20, 11.20, 11월 20일. 앞에서부터 날짜로 볼 수 있는 첫 번째 것을 쓴다.
+  for (const md of text.matchAll(MONTH_DAY)) {
+    const [whole, m, sep, d] = md;
+    // "3/4선", "1/2 이상", "2.5배"처럼 분수·비율·소수는 날짜가 아니다. ("11월 20일"은 해당 없음)
+    if (sep !== '월' && NOT_A_DATE_AFTER.test(text.slice(md.index! + whole.length))) continue;
+    const month = +m! - 1;
+    const day = +d!;
+    if (month < 0 || month > 11 || day < 1 || day > 31) continue;
     let date = new Date(now.getFullYear(), month, day);
+    if (date.getMonth() !== month) continue; // 2/31 같은 없는 날짜
     // 이미 많이 지난 날짜면 내년 일정으로 본다.
     if (date.getTime() < now.getTime() - 30 * 86_400_000) date = new Date(now.getFullYear() + 1, month, day);
     return withTime(date, text);
@@ -106,7 +119,12 @@ export function scoreEmail(email: VisibleEmail, now = new Date()): Scored {
   const reasons: string[] = [];
   let score = 0;
 
-  const deadline = ACTION_KEYWORD.test(haystack) || URGENT_KEYWORD.test(haystack) ? extractDate(haystack, now) : null;
+  // "오늘까지·내일까지"나 연도 없는 날짜는 메일을 받은 날 기준으로 해석한다.
+  // 분석한 날 기준으로 하면 어제 받은 "오늘까지" 메일이 오늘 마감으로 잡힌다.
+  const received = email.receivedAt ? new Date(email.receivedAt) : null;
+  const base = received && !Number.isNaN(received.getTime()) ? received : now;
+  const deadline =
+    ACTION_KEYWORD.test(haystack) || URGENT_KEYWORD.test(haystack) ? extractDate(haystack, base) : null;
 
   // 기한이 지난 메일은 끝난 일로 보고 우선순위·할 일에서 뺀다.
   if (deadline && deadline.getTime() < now.getTime()) {
@@ -132,7 +150,8 @@ export function scoreEmail(email: VisibleEmail, now = new Date()): Scored {
     }
   }
 
-  if (URGENT_KEYWORD.test(haystack)) {
+  // 받은 날이 지난 메일의 "오늘까지·긴급"은 이미 지난 이야기다.
+  if (URGENT_KEYWORD.test(haystack) && daysBetween(base, now) === 0) {
     score += 2;
     reasons.push('긴급 표현이 있음');
   }
@@ -143,8 +162,8 @@ export function scoreEmail(email: VisibleEmail, now = new Date()): Scored {
     reasons.push('내가 처리해야 할 요청이 있음');
   }
 
-  // 자동 발송 메일과 공지성 메일([공지]·[안내]·[학사] 등)은 처리 요청 단어가 있어도
-  // 알리는 내용일 뿐이라 할 일로 만들지 않는다. 우선순위 점수는 그대로 매긴다.
+  // 자동 발송 메일(스팸 리포트·noreply 등)은 처리 요청 단어가 있어도 할 일로 만들지 않는다.
+  // 공지성 메일([공지]·[학사] 등)은 점수만 깎고, 처리 요청이 있으면 할 일로 만든다(필요 여부는 사용자가 판단).
   const isAutomated = SERVICE_SENDER.test(email.sender) || SYSTEM_NOTICE_SUBJECT.test(email.subject);
   const isAnnouncement = BULLETIN_TAG.test(email.subject);
   const isService = isAutomated || isAnnouncement;
@@ -163,11 +182,11 @@ export function scoreEmail(email: VisibleEmail, now = new Date()): Scored {
   const level: PriorityLevel = score >= 4 ? 'high' : score >= 2 ? 'medium' : 'low';
 
   const actionItems: ActionItem[] =
-    (hasAction || deadline) && !isService
+    (hasAction || deadline) && !isAutomated
       ? [
           {
             id: `${email.messageId}-1`,
-            task: email.subject.trim() || '(제목 없음)',
+            task: `${OPTIONAL_HINT.test(haystack) ? '(선택) ' : ''}${email.subject.trim() || '(제목 없음)'}`,
             due: deadline ? toLocalIso(deadline) : null,
             status: 'not_started',
             sourceMessageId: email.messageId,
