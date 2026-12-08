@@ -8,7 +8,7 @@ Built for **CSED356 (Human-Computer Interaction)** at POSTECH.
 
 - Minseo CHO (CSE)
 - Joonyong SUNG (CSE)
-- Junho Yun (CSE)
+- Junho YUN (CSE)
 - Juyeon CHOI (IME / CSE)
 
 ## Problem
