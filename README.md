@@ -1,19 +1,24 @@
-## 챗봇 설치 및 실행 (403 수정 버전)
+## 팀원용 자동 실행 버전
 
-학교 API가 Chrome 확장 프로그램의 직접 요청을 거부하므로 각자 컴퓨터의 로컬 중계 서버를 사용합니다. Render는 필요 없습니다.
+팀장이 공유한 OS별 ZIP을 압축 해제한 뒤 시작 파일을 실행하세요. Node.js 설치, .env 편집, Render 가입이 필요 없습니다.
 
-1. Node.js 22 이상을 설치합니다: https://nodejs.org
-2. 배포 ZIP 전체를 압축 해제합니다. 기존 확장 프로그램은 새 `extension` 폴더로 교체하거나 개발자라면 다시 빌드한 `.output/chrome-mv3`를 로드합니다.
-3. Windows: `start-windows.bat` 더블클릭. macOS: `start-macos.command` 실행. macOS에서 실행 권한 오류가 있으면 터미널에서 `bash ` 뒤에 해당 파일을 끌어 놓고 Enter를 누릅니다.
-4. 최초 실행 시 열리는 `server/.env`의 `OPENAI_API_KEY=` 뒤에 본인의 학교 API 키를 입력하고 저장합니다. Mac은 터미널에서 Enter, Windows는 메모장을 닫으면 진행됩니다.
-5. Chrome `chrome://extensions` → 개발자 모드 → 압축해제된 확장 프로그램 로드 → `manifest.json`이 있는 확장 폴더 선택.
-6. Outlook 새로고침 → AI → 연결 설정 → 서버 연결 안내 → 연결 확인. 서버 창을 켜둔 채 질문합니다.
+1. Mac Apple Silicon / Mac Intel / Windows x64에 맞는 ZIP 전체를 압축 해제합니다.
+2. `Start-Chatbot.command`(Mac) 또는 `Start-Chatbot.bat`(Windows)를 실행합니다.
+3. 자동으로 열린 화면에서 본인의 학교 API 키를 입력하고 **챗봇 시작**을 누릅니다. 실제 학교 AI 연결이 성공한 뒤에 키를 저장합니다.
+4. Chrome의 `chrome://extensions`에서 개발자 모드를 켜고 **압축해제된 확장 프로그램 로드**로 배포 폴더의 `extension`을 선택합니다. 이전 확장 버전은 끄세요.
+5. Outlook을 새로고침하고 AI 버튼으로 질문합니다. 사용하는 동안 실행 창을 켜두세요.
 
-기존 브라우저에 입력한 키는 사용하지 않습니다. 연결 안내 화면에서 삭제할 수 있습니다. 키 수정 후에는 서버를 종료하고 다시 실행하세요. `.env`는 공유하거나 GitHub에 올리지 마세요.
+다음부터는 시작 파일 실행 후 **챗봇 시작**만 누르면 됩니다. 설정 화면에서 중지, 키 삭제, 종료가 가능합니다. 키는 OS 사용자 설정 폴더의 `HCI Email Assistant/settings.json`에 저장되며 배포 파일에는 들어가지 않습니다. 암호화 금고는 아닙니다.
 
-메일 제목·보낸 사람·미리보기 및 대화가 본인 컴퓨터의 서버를 거쳐 학교 AI로 전송됩니다. 전체 본문/첨부파일은 읽지 않습니다. 로컬 서버는 `127.0.0.1:8787`에서만 수신합니다.
+학교 API에 메일 제목, 보낸 사람, 미리보기와 대화를 보냅니다. 전체 본문과 첨부파일은 읽지 않습니다.
 
-개발자: `extension`에서 `npm ci`와 `npm run build`. 서버는 별도 패키지 설치 없이 `server`에서 `node --env-file=.env index.mjs`로 실행합니다.
+### 개발자
+
+`extension`에서 `npm ci && npm run build` 후 저장소 루트에서 `python3 scripts/package-launcher.py`를 실행하면 공식 Node.js 실행 파일을 체크섬으로 검증하여 OS별 ZIP을 `dist`에 생성합니다. GitHub 소스 ZIP 자체는 완성 설치 파일이 아닙니다.
+
+개발 실행: `node launcher/main.mjs`. 테스트: `node --test launcher/test/service.test.mjs server/test/chat.test.mjs`.
+
+OS별 실제 사용 검증: Mac Apple Silicon 실행 파일 확인, 로컬 HTTP 및 학교 API 연결 검증. Windows/Intel Mac 실기기 검증은 별도로 필요합니다. 배포 파일은 서명/공증하지 않아 OS가 실행 승인을 요구할 수 있습니다.
 
 ---
 
