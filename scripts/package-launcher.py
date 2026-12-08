@@ -37,7 +37,7 @@ for label,(suffix,checksum) in TARGETS.items():
  if win:
   (dest/'Start-Chatbot.bat').write_bytes(b'@echo off\r\ncd /d "%~dp0"\r\n"%~dp0runtime\\node.exe" "%~dp0launcher\\main.mjs"\r\nif errorlevel 1 pause\r\n')
  else:
-  p=dest/'Start-Chatbot.command';p.write_text('#!/bin/bash\ncd "$(dirname "$0")" || exit 1\n./runtime/node launcher/main.mjs\nif [ "$?" -ne 0 ]; then read -r -p "Press Enter to close..."; fi\n');p.chmod(0o755)
+  p=dest/'Start-Chatbot.command';p.write_text('#!/bin/bash\ncd "$(dirname "$0")" || exit 1\n./runtime/node launcher/main.mjs\nif [ "$?" -ne 0 ]; then read -r -p "Press Enter to close..."; fi\n',newline='\n');p.chmod(0o755)
  shutil.copyfile(ROOT/'launcher/사용방법.txt',dest/'사용방법.txt')
  (dest/'BUILD.json').write_text(json.dumps({'node':VERSION,'source':f'https://nodejs.org/dist/{VERSION}/{filename}','sha256':checksum,'target':label},indent=2))
  zip_path=OUT/(dest.name+'.zip')
@@ -45,5 +45,8 @@ for label,(suffix,checksum) in TARGETS.items():
   for p in dest.rglob('*'):
    if p.is_file():
     assert p.name not in ['.env','settings.json','.graph-session.json']
-    z.write(p, dest.name+'/'+str(p.relative_to(dest)))
+    info=zipfile.ZipInfo.from_file(p, dest.name+'/'+p.relative_to(dest).as_posix())
+    # Windows에서 빌드해도 Mac에서 실행되도록 실행 파일 권한을 ZIP에 직접 기록한다.
+    if not win and p.name in ('node','Start-Chatbot.command'): info.create_system=3; info.external_attr=0o100755<<16
+    z.writestr(info, p.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
  print(f'{zip_path.name}: {zip_path.stat().st_size//1024//1024} MB',flush=True)
