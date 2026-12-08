@@ -1,8 +1,8 @@
 # Email Inbox Assistant
 
-An AI-powered assistant that helps users quickly see which emails matter and what to do about them — surfacing priority and a short summary for each message instead of making users open and read every email one by one.
+A Chrome extension for **Outlook on the web** that reads the user's recent inbox, finds what each email asks them to do and by when, and turns that into a to-do board, a priority inbox, and an inbox chatbot — so users no longer have to open every email to find out what matters.
 
-This project is being built as part of **CSED402 (Human-Computer Interaction)** at POSTECH, by team **Notification Phobias**.
+Built for **CSED356 (Human-Computer Interaction)** at POSTECH.
 
 ## Team
 
@@ -21,25 +21,38 @@ Every message lands in the same inbox, sorted by time regardless of urgency, and
 
 Rather than asking "is this feature effective or not," this project aims to find out **under which conditions** AI-driven prioritization and summarization actually help — for example, depending on email type, inbox size, or how much a user already relies on manual sorting.
 
-## Status
+## Features
 
-✅ **Prototype implemented** as a Chrome extension for Outlook on the web, with all three ideas below built on one shared email analysis (school AI via a local relay, rule-based fallback). See the Korean usage guide below.
+All three features run on the user's **real Outlook inbox** and share one analysis per email (priority, reason, summary, and action items with due dates), so they always agree with each other.
 
-The three directions from our ideation phase:
+| Feature | Where | What it does |
+|---|---|---|
+| **To-Do Board** | Extension side panel | Action items from emails as tasks (not started / in progress / done), a due-date calendar, manually added tasks, and a separate tab for optional `(선택)` items. Each task opens its source email. |
+| **Priority Inbox** | Outlook folder list and side panel | Emails with pending tasks, most urgent first, each with the reason for its priority. Users can reorder the list. |
+| **Inbox Chatbot** | Chat button at the bottom right of Outlook | Natural-language questions such as "What do I need to do this week?", answered from the analyzed recent inbox (up to 300 emails). Cited emails link to the original message, and the conversation persists until the user starts a new one. |
 
-| Idea | Description |
+Reminders, re-sent notices and reply/forward copies of the same email are merged into one task. Past-due items and plain announcements are kept out of the to-do list and priority inbox.
+
+## How it works
+
+```
+Outlook web page ──► Extension service worker ──► Local server (127.0.0.1:8787) ──► POSTECH GenAI
+ (content script)     (analysis pipeline, cache,    (holds the API key, relays
+                       duplicate merging)             analysis and chat requests)
+```
+
+- The content script scrolls the inbox to collect the 300 most recent emails (subject, sender, preview) and re-analyzes an email with its body (up to 8,000 characters) when the user opens it. Bodies are never stored.
+- The service worker sends emails to the school AI in batches of 15 and caches the results for 30 days. If the local server is off or a request fails, it falls back to on-device rule-based analysis.
+- The school API rejects requests from a browser extension, so a small **local server** on the user's own computer makes the calls. It also keeps the API key out of the browser and is the extension's only network destination. Users register their key from the extension's options page.
+
+## Repository layout
+
+| Path | Contents |
 |---|---|
-| **Email-Based To-Do Board** | Turns action items inside emails into trackable tasks (not started / in progress / done), each linked back to its source email. |
-| **Conversational Email Assistant** | Lets users ask natural-language questions about their inbox (e.g. "What do I need to do this week?") and get a deadline-ordered summary with links to source emails. |
-| **Priority Inbox** | Surfaces each email's required action, deadline, and reason for its priority, with a suggested processing order the user can rearrange. |
-
-The prototype works on the user's **real Outlook inbox** in the browser rather than mock data.
-
-## Roadmap
-
-1. **Prototype** — connect to a real inbox via OAuth and implement the core priority/summary feature(s) chosen from the three candidate ideas above.
-2. **User study** — evaluate the prototype with participants, comparing behavior/performance with and without the assistant (completion time, accuracy, cognitive load, etc.).
-3. **Analysis & write-up** — determine under which conditions the assistant actually helps, and present findings.
+| `extension/` | Chrome extension (WXT, React, TypeScript). `src/features/` holds the three features, `src/adapter/` all Outlook DOM access, `src/background/` the analysis pipeline. |
+| `launcher/` | Local server and its management page. |
+| `server/` | School AI request modules used by the launcher (`chat.mjs`, `analyze.mjs`). |
+| `scripts/package-launcher.py` | Builds the per-OS distribution ZIPs (extension + local server + Node.js runtime). |
 
 ## Course Context
 
@@ -49,9 +62,11 @@ This repository supports a **Human-Computer Interaction (CSED356)** course proje
 
 ---
 
-## 사용 설명 (배포판)
+## 사용 설명
 
-Outlook 웹(outlook.cloud.microsoft)에서 받은 편지함 최근 메일을 분석해 **해야 할 일과 우선순위**를 정리해 주는 Chrome 확장 프로그램입니다. 분석에는 학교 AI(POSTECH GenAI)를 쓰며, 내 컴퓨터에서 도는 **로컬 서버**를 거쳐 요청합니다.
+Outlook 웹(outlook.cloud.microsoft)에서 받은 편지함 최근 메일을 분석해 **해야 할 일과 우선순위**를 정리해 주는 Chrome 확장 프로그램입니다. 분석에는 POSTECH GenAI API를 쓰며, 내 컴퓨터에서 도는 **로컬 서버**를 거쳐 요청합니다.
+
+배포 파일은 GitHub [Releases](https://github.com/ming-seo/Email-Inbox-Assistant/releases)에서 받습니다.
 
 ### 주요 기능
 
@@ -63,11 +78,11 @@ Outlook 웹(outlook.cloud.microsoft)에서 받은 편지함 최근 메일을 분
 
 같은 공지가 다시 오거나 회신·전달로 여러 번 온 메일은 할 일 하나로 합쳐집니다. 기한이 지났거나 단순 공지인 메일은 할 일·우선순위 편지함에서 빠집니다.
 
-### 설치 (처음 한 번)
+### 설치 방법
 
 준비물: Chrome, 본인의 학교 API 키. Node.js 설치나 `.env` 편집은 필요 없습니다.
 
-1. 공유받은 OS별 ZIP(Mac Apple Silicon / Mac Intel / Windows x64)을 압축 해제합니다. 폴더 구조는 그대로 둡니다.
+1. Releases의 Assets에서 컴퓨터에 맞는 ZIP 하나(`Email-Chatbot-mac-apple-silicon.zip` / `-mac-intel.zip` / `-windows-x64.zip`)를 받아 압축 해제합니다. 폴더 구조는 그대로 둡니다. Source code ZIP은 실행용이 아닙니다.
 2. `Start-Chatbot.bat`(Windows) 또는 `Start-Chatbot.command`(Mac)를 실행합니다. 실행 창이 열리면 로컬 서버가 켜진 것입니다.
 3. Chrome 주소창에 `chrome://extensions`를 입력하고 오른쪽 위 **개발자 모드**를 켭니다.
 4. **압축해제된 확장 프로그램 로드**를 누르고 배포 폴더의 `extension` 폴더를 선택합니다. 이전 버전이 있으면 끕니다.
@@ -78,11 +93,10 @@ Outlook 웹(outlook.cloud.microsoft)에서 받은 편지함 최근 메일을 분
 ### 매일 사용
 
 1. 시작 파일을 실행해 로컬 서버를 켭니다. 저장된 키로 바로 시작되므로 키를 다시 넣을 필요가 없습니다. **사용하는 동안 실행 창을 켜 두세요.**
-2. Outlook 받은 편지함을 엽니다. 확장 프로그램이 최근 메일을 훑어 분석합니다(처음에는 시간이 조금 걸립니다).
+2. Outlook 받은 편지함을 엽니다. 확장 프로그램이 최근 메일을 훑어 분석합니다 (처음에는 시간이 조금 걸립니다).
 3. 메일을 열면 본문까지 반영해 그 메일의 할 일을 더 정확하게 다시 분석합니다.
-4. 할 일 보드·우선순위 편지함·챗봇을 사용합니다.
 
-로컬 서버가 꺼져 있으면 챗봇은 쓸 수 없고, 할 일·우선순위는 규칙 기반 분석으로 대신합니다(정확도가 낮습니다).
+로컬 서버가 꺼져 있으면 챗봇은 쓸 수 없고, 할 일·우선순위는 규칙 기반 분석으로 대신합니다.
 
 ### 서버 관리
 
@@ -96,23 +110,3 @@ Outlook 웹(outlook.cloud.microsoft)에서 받은 편지함 최근 메일을 분
 - **챗봇:** 분석된 최근 메일(최대 300통)의 제목·보낸 사람·요약·할 일과 대화 내용. 메일 본문 전체와 첨부파일은 보내지 않습니다.
 - 분석 결과와 챗봇 대화 기록은 이 브라우저의 확장 프로그램 저장소에만 남습니다.
 
-### 문제 해결
-
-| 증상 | 확인할 것 |
-|---|---|
-| 옵션 화면에 "로컬 서버에 연결할 수 없습니다" | 시작 파일을 실행했는지, 실행 창이 켜져 있는지 확인합니다. |
-| "이미 서버가 실행 중입니다" | 이전 실행 창을 닫고 다시 시작합니다. |
-| 키 등록 실패 | 키를 정확히 붙여 넣었는지, 네트워크와 학교 API 사용 한도를 확인합니다. |
-| Outlook에 버튼·우선순위 편지함이 안 보임 | `chrome://extensions`에서 확장 프로그램이 켜져 있는지 확인하고 Outlook을 새로고침합니다. |
-| 분석이 멈춘 것 같음 | 받은 편지함 화면을 열어 둔 채 잠시 기다립니다. 다른 폴더·검색 화면에서는 분석하지 않습니다. |
-
-배포 파일은 서명·공증하지 않아 OS가 실행 승인을 요구할 수 있습니다. 프로젝트 팀이 전달한 파일인지 확인한 뒤 허용하세요. Mac에서 실행 권한 오류가 나면 터미널에 `bash `(공백 포함)를 입력하고 `.command` 파일을 끌어 넣어 실행합니다.
-
-### 개발자
-
-- 확장 프로그램: `extension`에서 `npm ci` 후 `npm run dev`(개발), `npm run compile`(타입 체크), `npm run build`(빌드).
-- 로컬 서버 개발 실행: 저장소 루트에서 `node launcher/main.mjs`.
-- 배포 ZIP 만들기: `extension`에서 `npm run build` 후 저장소 루트에서 `python3 scripts/package-launcher.py`. 공식 Node.js 실행 파일을 체크섬으로 검증해 OS별 ZIP을 `dist`에 만듭니다. GitHub 소스 ZIP 자체는 설치 파일이 아닙니다.
-- 테스트
-  - 서버·런처: `node --test launcher/test/service.test.mjs server/test/chat.test.mjs server/test/http.test.mjs server/test/analyze.test.mjs`
-  - 확장 프로그램(`extension`에서): `node --test test/*.test.mjs`
