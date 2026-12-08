@@ -1,7 +1,6 @@
 import type { EmailAnalysis, VisibleEmail } from '@/shared/types';
 import { actionItemStatusStore, aiBackoffUntilStore, analysisCacheStore, dismissedActionItemsStore } from '@/shared/storage';
 import { scoreEmail } from '@/features/priority/score';
-import { mockAnalyses } from '../../test/fixtures/mock-analyses';
 import { AI_BATCH_SIZE, AI_MODEL_ID, analyzeBatchWithAI, isLocalServerReady, type EmailInput } from './ai-analysis';
 
 // 분석은 두 가지다.
@@ -18,21 +17,6 @@ const AI_CONCURRENCY = 3;
 
 /** 받은 지 이 기간이 지난 메일의 분석 결과는 지운다. 단, 아직 기한이 남은 할 일이 있으면 남긴다. */
 const RETENTION_DAYS = 30;
-
-/** 실제 메일이 하나라도 분석되면 샘플 메일은 섞지 않는다. */
-const FIXTURES_WHEN_EMPTY_ONLY = true;
-
-function fromFixture(email: VisibleEmail): EmailAnalysis | null {
-  const fixture = mockAnalyses.find((a) => a.subject === email.subject.trim());
-  if (!fixture) return null;
-  return {
-    ...fixture,
-    messageId: email.messageId,
-    receivedAt: email.receivedAt ?? fixture.receivedAt,
-    conversationId: email.conversationId,
-    actionItems: fixture.actionItems.map((item) => ({ ...item, sourceMessageId: email.messageId })),
-  };
-}
 
 /** 제목·발신인·미리보기만 보고 규칙으로 판단한다. */
 function ruleAnalysis(email: VisibleEmail): EmailAnalysis {
@@ -64,16 +48,10 @@ function chunk<T>(items: T[], size: number): T[][] {
 }
 
 async function analyze(emails: VisibleEmail[], useAi: boolean): Promise<EmailAnalysis[]> {
-  const results: EmailAnalysis[] = [];
-  const rest: VisibleEmail[] = [];
-  for (const e of emails) {
-    const fixture = fromFixture(e);
-    if (fixture) results.push(fixture);
-    else rest.push(e);
-  }
-  if (!useAi) return [...results, ...rest.map(ruleAnalysis)];
+  if (!useAi) return emails.map(ruleAnalysis);
 
-  const batches = chunk(rest, AI_BATCH_SIZE);
+  const results: EmailAnalysis[] = [];
+  const batches = chunk(emails, AI_BATCH_SIZE);
   let failed = false;
   const runBatch = async (batch: VisibleEmail[]) => {
     let ai: EmailAnalysis[] = [];
@@ -136,14 +114,10 @@ export async function analyzeEmails(emails: VisibleEmail[]): Promise<EmailAnalys
   return emails.map((e) => latest[e.messageId]).filter((a): a is EmailAnalysis => a !== undefined);
 }
 
-/** 지금까지 분석된 메일 전체 + 아직 화면에서 못 본 샘플 메일 */
+/** 지금까지 분석된 메일 전체 */
 export async function getAllAnalyses(): Promise<EmailAnalysis[]> {
   // 예전 빌드가 남긴 결과는 id 규칙이 달라 원본 메일을 찾을 수 없으므로 내보내지 않는다.
-  const cached = Object.values(await analysisCacheStore.getValue()).filter((a) => CURRENT_MODELS.has(a.model));
-  if (FIXTURES_WHEN_EMPTY_ONLY && cached.length > 0) return cached;
-  const seenSubjects = new Set(cached.map((a) => a.subject));
-  const unseenFixtures = mockAnalyses.filter((a) => !seenSubjects.has(a.subject));
-  return [...cached, ...unseenFixtures];
+  return Object.values(await analysisCacheStore.getValue()).filter((a) => CURRENT_MODELS.has(a.model));
 }
 
 function hasUpcomingTask(a: EmailAnalysis, now: number): boolean {

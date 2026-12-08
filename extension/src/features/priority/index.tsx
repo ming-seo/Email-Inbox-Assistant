@@ -1,4 +1,4 @@
-// Priority Inbox (담당: 성준용) — 시작 지점. 지금은 각 행에 mock 우선순위 배지만 붙인다.
+// Priority Inbox (담당: 성준용) — 받은 편지함 각 행에 우선순위 배지를 붙인다.
 import { createRoot } from 'react-dom/client';
 import type { ContentScriptContext } from '#imports';
 import type { OutlookAdapter } from '@/adapter';

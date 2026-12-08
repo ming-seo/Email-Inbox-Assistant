@@ -11,7 +11,7 @@ async function send<T extends MessageType>(type: T, payload: Protocol[T]['req'])
 
 /**
  * 기능 코드가 데이터를 얻는 유일한 창구.
- * 지금은 서비스 워커가 mock을 돌려주고, 나중에 실제 분석으로 바뀌어도 이 함수들은 그대로다.
+ * 분석은 서비스 워커가 맡고(학교 AI, 실패하면 규칙 분석), 기능 코드는 이 함수들만 쓴다.
  */
 export const api = {
   getChatConnection: () => send('chat:connection', {}),
