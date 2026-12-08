@@ -1,19 +1,22 @@
-## 챗봇: 개인 학교 API 키로 사용하기 (현재 방식)
+## 챗봇 설치 및 실행 (403 수정 버전)
 
-별도 서버나 Render 배포가 필요 없습니다. 각 사용자가 POSTECH AI API 키를 발급받아 확장 프로그램의 설정 화면에서 입력합니다.
+학교 API가 Chrome 확장 프로그램의 직접 요청을 거부하므로 각자 컴퓨터의 로컬 중계 서버를 사용합니다. Render는 필요 없습니다.
 
-1. 배포 ZIP을 압축 해제합니다.
-2. Chrome `chrome://extensions`에서 개발자 모드 → 압축해제된 확장 프로그램 로드 → `manifest.json`이 있는 폴더를 선택합니다.
-3. Outlook을 새로고침하고 AI → 연결 설정 → API 키 설정 열기에서 본인의 키를 저장합니다.
-4. Outlook으로 돌아가 질문합니다. 화면에 있는 제목·보낸 사람·미리보기와 대화가 학교 AI로 직접 전송됩니다. 본문 전체 및 첨부파일은 읽지 않습니다.
+1. Node.js 22 이상을 설치합니다: https://nodejs.org
+2. 배포 ZIP 전체를 압축 해제합니다. 기존 확장 프로그램은 새 `extension` 폴더로 교체하거나 개발자라면 다시 빌드한 `.output/chrome-mv3`를 로드합니다.
+3. Windows: `start-windows.bat` 더블클릭. macOS: `start-macos.command` 실행. macOS에서 실행 권한 오류가 있으면 터미널에서 `bash ` 뒤에 해당 파일을 끌어 놓고 Enter를 누릅니다.
+4. 최초 실행 시 열리는 `server/.env`의 `OPENAI_API_KEY=` 뒤에 본인의 학교 API 키를 입력하고 저장합니다. Mac은 터미널에서 Enter, Windows는 메모장을 닫으면 진행됩니다.
+5. Chrome `chrome://extensions` → 개발자 모드 → 압축해제된 확장 프로그램 로드 → `manifest.json`이 있는 확장 폴더 선택.
+6. Outlook 새로고침 → AI → 연결 설정 → 서버 연결 안내 → 연결 확인. 서버 창을 켜둔 채 질문합니다.
 
-키는 해당 Chrome 프로필의 확장 프로그램 로컬 저장소에 저장하며 동기화하지 않습니다. 설정에서 삭제/교체할 수 있습니다. 키를 코드, ZIP 또는 GitHub에 넣지 마세요.
+기존 브라우저에 입력한 키는 사용하지 않습니다. 연결 안내 화면에서 삭제할 수 있습니다. 키 수정 후에는 서버를 종료하고 다시 실행하세요. `.env`는 공유하거나 GitHub에 올리지 마세요.
 
-개발자가 배포 ZIP을 만들 때: `extension`에서 `npm ci` 후 `npm run zip`. `.output`의 ZIP만 전달하면 팀원은 Node 설치나 빌드를 할 필요가 없습니다.
+메일 제목·보낸 사람·미리보기 및 대화가 본인 컴퓨터의 서버를 거쳐 학교 AI로 전송됩니다. 전체 본문/첨부파일은 읽지 않습니다. 로컬 서버는 `127.0.0.1:8787`에서만 수신합니다.
 
-현재 챗봇은 확장 프로그램에서 학교 AI를 직접 호출하므로 `server/` 실행이 필요 없습니다.
+개발자: `extension`에서 `npm ci`와 `npm run build`. 서버는 별도 패키지 설치 없이 `server`에서 `node --env-file=.env index.mjs`로 실행합니다.
 
 ---
+
 
 # Email Inbox Assistant
 

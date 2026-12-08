@@ -1,22 +1,10 @@
 import { browser } from '#imports';
 import './style.css';
-const field = document.querySelector<HTMLInputElement>('#key')!;
 const status = document.querySelector<HTMLParagraphElement>('#status')!;
-const ready = browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
-async function refresh() {
-  await ready;
-  const data = await browser.storage.local.get('schoolApiKey');
-  status.textContent = data.schoolApiKey ? 'API 키가 저장되어 있습니다. (연결 성공 여부는 질문 시 확인됩니다.)' : '저장된 API 키가 없습니다.';
+async function check() {
+  try { const res = await fetch('http://127.0.0.1:8787/health', { signal: AbortSignal.timeout(3000) }); const data = await res.json(); status.textContent = res.ok && data.ok ? (data.configured ? '서버 연결 완료. Outlook에서 질문하세요.' : '서버는 실행 중이지만 server/.env에 API 키 설정이 필요합니다.') : '서버 응답을 확인해 주세요.'; }
+  catch { status.textContent = '서버에 연결할 수 없습니다. 실행 스크립트를 먼저 열어 주세요.'; }
 }
-void refresh().catch(() => { status.textContent = '설정을 불러오지 못했습니다.'; });
-document.querySelector('#settings')!.addEventListener('submit', async event => {
-  event.preventDefault();
-  const key = field.value.trim();
-  if (!key || /\s/.test(key)) { status.textContent = '공백 없이 API 키를 입력하세요.'; return; }
-  try { await ready; await browser.storage.local.set({ schoolApiKey: key }); field.value = ''; await refresh(); }
-  catch { status.textContent = '키 저장에 실패했습니다. 다시 시도하세요.'; }
-});
-document.querySelector('#remove')!.addEventListener('click', async () => {
-  try { await ready; await browser.storage.local.remove('schoolApiKey'); field.value = ''; await refresh(); }
-  catch { status.textContent = '키 삭제에 실패했습니다.'; }
-});
+document.querySelector('#check')!.addEventListener('click', () => void check());
+document.querySelector('#remove')!.addEventListener('click', async () => { await browser.storage.local.remove('schoolApiKey'); status.textContent = '이전 브라우저 저장 키를 삭제했습니다.'; });
+void check();

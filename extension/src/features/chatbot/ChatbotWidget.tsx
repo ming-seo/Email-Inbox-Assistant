@@ -52,10 +52,10 @@ export function ChatbotWidget() {
         <button className="chat__reset" disabled={busy || !messages.length} onClick={() => { setMessages([]); setFailed(null); setError(''); setScope(''); field.current?.focus(); }}>새 대화</button>
         <button className="chat__close" onClick={close} aria-label="닫기">×</button>
       </div></header>
-      <p className="chat__notice">현재 화면의 메일 제목·보낸 사람·미리보기를 학교 AI 서비스로 보내 답변합니다. 메일 본문 전체와 첨부파일은 읽지 않습니다.</p>
+      <p className="chat__notice">현재 화면의 메일 제목·보낸 사람·미리보기를 본인 컴퓨터의 로컬 서버를 통해 학교 AI 서비스로 보내 답변합니다. 메일 본문 전체와 첨부파일은 읽지 않습니다.</p>
       {settings && <div className="chat__settings">
-        <p>{connection?.configured ? '학교 API 키가 저장되어 있습니다.' : '본인의 학교 API 키를 설정해 주세요.'} 별도 서버는 필요하지 않습니다.</p>
-        <button onClick={() => { void api.openChatSettings().catch(e => setConnectionError(String(e))); }}>API 키 설정 열기</button>
+        <p>{connection?.configured ? '로컬 서버가 연결되어 있습니다.' : '로컬 서버를 실행하고 API 키를 설정해 주세요.'} 사용하는 동안 서버 창을 켜두세요.</p>
+        <button onClick={() => { void api.openChatSettings().catch(e => setConnectionError(String(e))); }}>서버 연결 안내</button>
         {connectionError && <p role="alert">{connectionError}</p>}
       </div>}
       <div className="chat__body" role="log" aria-label="대화 내용" aria-live="polite" aria-busy={busy}>

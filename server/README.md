@@ -1,7 +1,9 @@
-# server — LLM 프록시 (담당: 윤준호)
+# 로컬 챗봇 중계 서버
 
-LLM API 키를 보관하고, 익스텐션 대신 LLM을 호출하는 작은 서버.
+Node.js 22 이상이 필요합니다. 외부 라이브러리 설치는 필요 없습니다.
 
-- 익스텐션 코드에는 API 키를 절대 넣지 않는다. 키는 이 폴더의 `.env`에만 둔다 (`.env.example` 참고, `.env`는 커밋 금지).
-- 언어/호스팅은 담당자가 정한다.
-- 서버가 준비되면 익스텐션 쪽 연결은 `extension/src/background/pipeline.ts`의 `analyze()`를 교체하는 것으로 끝나야 한다. 서버 주소는 `wxt.config.ts`의 `host_permissions`에 추가한다.
+루트의 Mac/Windows 실행 스크립트를 사용하거나 `.env.example`을 `.env`로 복사한 뒤 본인 키를 입력하고 `node --env-file=.env index.mjs`를 실행하세요.
+
+학교 AI로 전달하는 헤더는 서버가 직접 구성하며 브라우저의 Origin이나 쿠키를 전달하지 않습니다. `127.0.0.1`에서만 수신하고 일반 웹사이트 출처는 거부합니다. 서버가 실행되는 동안만 챗봇을 사용할 수 있습니다.
+
+검증: `node --test test/chat.test.mjs test/http.test.mjs`
