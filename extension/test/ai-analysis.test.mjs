@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeBatchWithSchool as analyzeBatchWithAI, parseDue, toAnalyses } from '../src/background/ai-analysis.ts';
+import { analyzeBatchWithAI, isLocalServerReady, parseDue, toAnalyses } from '../src/background/ai-analysis.ts';
 
 // 가짜 메일 (실제 메일 내용 아님)
 const emails = [
@@ -34,42 +34,31 @@ test('toAnalyses: 결과를 EmailAnalysis로 바꾸고 모르는 id·잘못된 �
   assert.equal(out[0].actionItems[0].status, 'not_started');
 });
 
-test('analyzeBatchWithAI: 키를 헤더로 보내고 응답 JSON을 읽는다', async () => {
+test('analyzeBatchWithAI: 로컬 서버로 프롬프트·형식을 보내고 키는 보내지 않는다', async () => {
   let sent;
   const fetchImpl = async (url, init) => {
-    sent = { url, init };
+    sent = { url, init, body: JSON.parse(init.body) };
     const content = JSON.stringify({ results: [{ messageId: 'm2', priority: 'low', reason: '공지', summary: '행사 안내', tasks: [] }] });
-    return { ok: true, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content } }] }) };
+    return { ok: true, json: async () => ({ content }) };
   };
-  const out = await analyzeBatchWithAI(emails, 'test-key', fetchImpl);
-  assert.equal(sent.init.headers['x-api-key'], 'test-key');
-  assert.match(sent.url, /genai\.postech\.ac\.kr/);
+  const out = await analyzeBatchWithAI(emails, fetchImpl);
+  assert.equal(sent.url, 'http://127.0.0.1:8787/analyze');
+  assert.equal(sent.init.headers['x-api-key'], undefined);
+  assert.equal(typeof sent.body.system, 'string');
+  assert.match(sent.body.user, /과제 3 안내/);
+  assert.equal(sent.body.schema.type, 'object');
   assert.equal(out.length, 1);
   assert.equal(out[0].actionItems.length, 0);
 });
 
-test('analyzeBatchWithAI: HTTP 오류면 throw', async () => {
-  const fetchImpl = async () => ({ ok: false, status: 429 });
-  await assert.rejects(analyzeBatchWithAI(emails, 'k', fetchImpl), /429/);
+test('analyzeBatchWithAI: 서버 오류·연결 실패면 throw', async () => {
+  await assert.rejects(analyzeBatchWithAI(emails, async () => ({ ok: false, status: 503, json: async () => ({ error: '시작 전' }) })), /503/);
+  await assert.rejects(analyzeBatchWithAI(emails, async () => { throw new TypeError('fetch failed'); }), /로컬 서버/);
 });
 
-test('analyzeBatchWithClaude: Sonnet 5.5·structured outputs로 요청하고 결과를 읽는다', async () => {
-  const { analyzeBatchWithClaude } = await import('../src/background/ai-analysis.ts');
-  let params;
-  const client = { beta: { messages: { create: async (p) => {
-    params = p;
-    const text = JSON.stringify({ results: [{ messageId: 'm1', priority: 'medium', reason: '과제', summary: '과제 안내', tasks: [{ task: '과제 3 제출하기', due: '2099-12-20' }] }] });
-    return { stop_reason: 'end_turn', content: [{ type: 'text', text }] };
-  } } } };
-  const out = await analyzeBatchWithClaude(emails, 'k', client);
-  assert.equal(params.model, 'claude-sonnet-5-5');
-  assert.equal(params.output_config.format.type, 'json_schema');
-  assert.equal(params.fallbacks, 'default');
-  assert.equal(out[0].actionItems[0].task, '과제 3 제출하기');
-});
-
-test('analyzeBatchWithClaude: 거절이면 throw', async () => {
-  const { analyzeBatchWithClaude } = await import('../src/background/ai-analysis.ts');
-  const client = { beta: { messages: { create: async () => ({ stop_reason: 'refusal', content: [] }) } } };
-  await assert.rejects(analyzeBatchWithClaude(emails, 'k', client), /거절/);
+test('isLocalServerReady: 서버가 켜져 있고 키로 연결됐을 때만 true', async () => {
+  const health = (body, ok = true) => async () => ({ ok, json: async () => body });
+  assert.equal(await isLocalServerReady(health({ ok: true, configured: true })), true);
+  assert.equal(await isLocalServerReady(health({ ok: true, configured: false })), false);
+  assert.equal(await isLocalServerReady(async () => { throw new TypeError('fetch failed'); }), false);
 });

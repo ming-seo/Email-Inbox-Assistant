@@ -1,9 +1,8 @@
-import { browser } from '#imports';
 import type { EmailAnalysis, VisibleEmail } from '@/shared/types';
 import { actionItemStatusStore, aiBackoffUntilStore, analysisCacheStore, dismissedActionItemsStore } from '@/shared/storage';
 import { scoreEmail } from '@/features/priority/score';
 import { mockAnalyses } from '../../test/fixtures/mock-analyses';
-import { AI_BATCH_SIZE, AI_MODEL_ID, analyzeBatchWithAI, type AiProvider, type EmailInput } from './ai-analysis';
+import { AI_BATCH_SIZE, AI_MODEL_ID, analyzeBatchWithAI, isLocalServerReady, type EmailInput } from './ai-analysis';
 
 // 분석은 두 가지다.
 // - AI 분석: 사용자가 연결 설정에 학교 API 키를 넣었으면 쓴다.
@@ -52,13 +51,10 @@ function ruleAnalysis(email: VisibleEmail): EmailAnalysis {
   };
 }
 
-/** 쓸 수 있는 AI. 학교 키가 있으면 학교 AI, 없으면 Claude 키. 둘 다 없거나 실패 대기 중이면 null */
-async function usableProvider(): Promise<AiProvider | null> {
-  if (Date.now() < (await aiBackoffUntilStore.getValue())) return null;
-  const { schoolApiKey, claudeApiKey } = await browser.storage.local.get(['schoolApiKey', 'claudeApiKey']);
-  if (typeof schoolApiKey === 'string' && schoolApiKey) return { kind: 'school', apiKey: schoolApiKey };
-  if (typeof claudeApiKey === 'string' && claudeApiKey) return { kind: 'claude', apiKey: claudeApiKey };
-  return null;
+/** AI 분석을 쓸 수 있는지: 로컬 서버가 켜져 있고 학교 API 키로 연결됐으며, 최근 실패 뒤 대기 중이 아닐 때 */
+async function aiAvailable(): Promise<boolean> {
+  if (Date.now() < (await aiBackoffUntilStore.getValue())) return false;
+  return isLocalServerReady();
 }
 
 function chunk<T>(items: T[], size: number): T[][] {
@@ -67,7 +63,7 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out;
 }
 
-async function analyze(emails: VisibleEmail[], provider: AiProvider | null): Promise<EmailAnalysis[]> {
+async function analyze(emails: VisibleEmail[], useAi: boolean): Promise<EmailAnalysis[]> {
   const results: EmailAnalysis[] = [];
   const rest: VisibleEmail[] = [];
   for (const e of emails) {
@@ -75,7 +71,7 @@ async function analyze(emails: VisibleEmail[], provider: AiProvider | null): Pro
     if (fixture) results.push(fixture);
     else rest.push(e);
   }
-  if (!provider) return [...results, ...rest.map(ruleAnalysis)];
+  if (!useAi) return [...results, ...rest.map(ruleAnalysis)];
 
   const batches = chunk(rest, AI_BATCH_SIZE);
   let failed = false;
@@ -83,7 +79,7 @@ async function analyze(emails: VisibleEmail[], provider: AiProvider | null): Pro
     let ai: EmailAnalysis[] = [];
     if (!failed) {
       try {
-        ai = await analyzeBatchWithAI(batch, provider);
+        ai = await analyzeBatchWithAI(batch);
       } catch (e) {
         failed = true;
         console.warn('[analysis] AI 분석 실패, 규칙 분석으로 대신합니다.', e);
@@ -123,11 +119,11 @@ function saveToCache(analyses: EmailAnalysis[]): Promise<void> {
 
 export async function analyzeEmails(emails: VisibleEmail[]): Promise<EmailAnalysis[]> {
   const cache = await analysisCacheStore.getValue();
-  const provider = await usableProvider();
-  const stale = emails.filter((e) => needsAnalysis(cache[e.messageId], provider !== null) && !inflight.has(e.messageId));
+  const useAi = await aiAvailable();
+  const stale = emails.filter((e) => needsAnalysis(cache[e.messageId], useAi) && !inflight.has(e.messageId));
 
   if (stale.length > 0) {
-    const job = analyze(stale, provider)
+    const job = analyze(stale, useAi)
       .then(saveToCache)
       .finally(() => stale.forEach((e) => inflight.delete(e.messageId)));
     stale.forEach((e) => inflight.set(e.messageId, job));
@@ -218,8 +214,7 @@ export async function refineWithBody(opened: { conversationId?: string; subject:
   const target = findOpened(await analysisCacheStore.getValue(), opened.conversationId, opened.subject);
   if (!target) return null;
   if (target.analyzedFromBody) return target;
-  const provider = await usableProvider();
-  if (!provider) return target;
+  if (!(await aiAvailable())) return target;
 
   const input: EmailInput = {
     messageId: target.messageId,
@@ -232,7 +227,7 @@ export async function refineWithBody(opened: { conversationId?: string; subject:
     body,
   };
   try {
-    const [refined] = await analyzeBatchWithAI([input], provider);
+    const [refined] = await analyzeBatchWithAI([input]);
     if (!refined) return target;
     const result = { ...refined, analyzedFromBody: true };
     await saveToCache([result]);

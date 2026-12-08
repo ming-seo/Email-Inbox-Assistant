@@ -1,7 +1,10 @@
-<!doctype html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>메일 어시스턴트 설정</title></head><body><main>
-<h1>학교 AI 연결</h1><p>본인의 POSTECH AI API 키를 입력하세요. 별도 서버 없이 학교 AI에 직접 연결합니다.</p><p>질문할 때와 메일을 분석할 때 메일 제목·보낸 사람·미리보기가, 메일을 열면 그 메일의 본문(최대 8,000자)이 학교 AI로 전송됩니다. 본문은 저장하지 않습니다.</p>
-<form id="school"><label for="school-key">학교 API 키</label><input id="school-key" type="password" autocomplete="off" required maxlength="4096"><button type="submit">저장</button><button type="button" id="school-remove">저장된 키 삭제</button></form><p id="school-status" role="status"></p>
-<h2>Claude API 연결 (메일 분석 임시용)</h2><p>학교 키가 없을 때 메일 우선순위·할 일 분석에 Claude(Sonnet 5.5)를 씁니다. 학교 키가 있으면 학교 AI가 먼저 쓰입니다. 챗봇 질문은 학교 AI만 지원합니다.</p><p>분석할 때 받은 편지함 메일의 제목·보낸 사람·미리보기가, 메일을 열면 그 메일의 본문(최대 8,000자)이 Anthropic(학교 밖)으로 전송되고, 사용량만큼 본인 계정에 요금이 청구됩니다. 본문은 저장하지 않습니다.</p>
-<form id="claude"><label for="claude-key">Claude API 키</label><input id="claude-key" type="password" autocomplete="off" required maxlength="4096"><button type="submit">저장</button><button type="button" id="claude-remove">저장된 키 삭제</button></form><p id="claude-status" role="status"></p>
-<p>키는 이 Chrome 프로필의 확장 프로그램 저장소에만 보관되며 동기화하지 않습니다. 저장소는 암호화 금고가 아니므로 공용 컴퓨터에서는 사용 후 삭제하세요.</p><p>설정 후 Outlook으로 돌아가 새로고침하세요.</p>
+<!doctype html><html lang="ko"><head><meta charset="UTF-8"><title>메일 어시스턴트 연결</title></head><body><main>
+<h1>학교 AI 연결</h1>
+<ol><li>배포 폴더의 시작 파일을 실행해 로컬 서버를 켭니다. 사용하는 동안 실행 창을 켜 두세요.</li><li>아래에 본인의 학교 API 키를 입력하고 키 등록을 누릅니다. 처음 한 번만 하면 됩니다.</li><li>학교 AI 연결 성공을 확인한 뒤 Outlook에서 사용합니다.</li></ol>
+<form id="setup"><label for="key">학교 API 키</label><input id="key" type="password" autocomplete="off" maxlength="4096" placeholder="본인의 학교 API 키"><button id="register" type="submit">키 등록</button><button id="check" type="button">연결 확인</button></form>
+<p id="status" role="status" aria-live="polite"></p>
+<p>키는 브라우저가 아니라 이 컴퓨터의 로컬 서버 설정 폴더에 저장됩니다. 등록할 때 학교 AI로 키를 확인하며 소량의 사용량이 발생합니다. 키 삭제·서버 중지는 실행 창에 나오는 관리 화면 주소에서 할 수 있습니다.</p>
+<p>챗봇은 받은 편지함 최근 메일(최대 300통)의 제목·보낸 사람·요약·할 일과 대화를 로컬 서버를 거쳐 학교 AI로 보냅니다.</p>
+<p>우선순위·할 일 분석도 같은 로컬 서버를 거쳐 학교 AI를 씁니다. 받은 편지함 메일의 제목·보낸 사람·미리보기와, 사용자가 연 메일의 본문(최대 8,000자)이 전송되며 본문은 저장하지 않습니다. 서버가 꺼져 있으면 규칙 기반으로 분석합니다.</p>
+<p><button id="remove" type="button">이전 브라우저 저장 키 삭제</button> 예전 버전에서 확장 프로그램에 저장한 키는 더 이상 쓰지 않습니다.</p>
 </main><script type="module" src="./main.ts"></script></body></html>

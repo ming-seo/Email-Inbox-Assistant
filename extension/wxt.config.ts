@@ -8,7 +8,8 @@ export default defineConfig({
     name: 'Email Inbox Assistant',
     description: 'Outlook 웹에서 메일 우선순위·할 일·질의응답을 제공하는 CSED356 HCI 팀프로젝트 익스텐션',
     permissions: ['storage', 'sidePanel'],
-    host_permissions: ['https://genai.postech.ac.kr/*', 'https://api.anthropic.com/*'],
+    // 학교 AI는 익스텐션에서 직접 부르면 거부되어 로컬 서버(launcher)를 거친다. 챗봇·메일 분석 모두.
+    host_permissions: ['http://127.0.0.1:8787/*'],
     action: { default_title: 'To-Do Board 열기' },
   },
   webExt: {

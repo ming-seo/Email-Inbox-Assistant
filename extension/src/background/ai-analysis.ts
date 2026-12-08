@@ -1,16 +1,14 @@
-// AI 기반 메일 분석. 사용자가 연결 설정에 넣은 개인 키로 둘 중 하나를 쓴다.
-// - 학교 AI (POSTECH, storage.local 'schoolApiKey') — 챗봇과 같은 키
-// - Claude API (storage.local 'claudeApiKey') — 학교 키 발급 전 임시 사용
-// 입력은 목록 화면에서 읽은 정보(보낸 사람·제목·미리보기 약 250자·받은 시각)뿐이다.
-import Anthropic from '@anthropic-ai/sdk';
+// AI 기반 메일 분석. 학교 AI(POSTECH)를 쓴다.
+// 학교 AI는 익스텐션에서 직접 부르면 거부되므로, 챗봇과 같은 로컬 서버(launcher, 127.0.0.1:8787)를 거친다.
+// 키는 로컬 서버에만 있고 익스텐션은 모른다. 프롬프트·응답 형식·결과 해석은 여기서 하고 서버는 전달만 한다.
+// 입력은 목록 화면에서 읽은 정보(보낸 사람·제목·미리보기 약 250자·받은 시각)와, 사용자가 연 메일의 본문뿐이다.
 import type { ActionItem, EmailAnalysis, PriorityLevel, VisibleEmail } from '@/shared/types';
 
 export const AI_MODEL_ID = 'ai-v5';
 
-const ENDPOINT = 'https://genai.postech.ac.kr/agent/openai_compatible/a1/v1/chat/completions';
-const LLM = 'gpt-6.1-sol';
-const CLAUDE_MODEL = 'claude-sonnet-5-5';
-const TIMEOUT_MS = 60_000;
+/** 챗봇과 같은 로컬 서버 */
+export const LOCAL_SERVER = 'http://127.0.0.1:8787';
+const TIMEOUT_MS = 90_000;
 /** 한 번 요청에 넣는 메일 수. 너무 크면 응답이 잘린다. */
 export const AI_BATCH_SIZE = 15;
 
@@ -155,8 +153,6 @@ export function toAnalyses(raw: unknown, emails: VisibleEmail[], now = new Date(
   return out;
 }
 
-export type AiProvider = { kind: 'school' | 'claude'; apiKey: string };
-
 /** 분석 입력. 사용자가 연 메일이면 본문 전체(body)가 붙는다. */
 export type EmailInput = VisibleEmail & { body?: string };
 
@@ -180,71 +176,34 @@ function parseJson(text: string): unknown {
   return JSON.parse(text.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, ''));
 }
 
-/** 메일 한 묶음(AI_BATCH_SIZE 이하)을 분석한다. 실패하면 throw. */
-export function analyzeBatchWithAI(emails: EmailInput[], provider: AiProvider): Promise<EmailAnalysis[]> {
-  return provider.kind === 'claude'
-    ? analyzeBatchWithClaude(emails, provider.apiKey)
-    : analyzeBatchWithSchool(emails, provider.apiKey);
+/** 로컬 서버가 켜져 있고 학교 API 키로 연결된 상태인지 */
+export async function isLocalServerReady(fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const res = await fetchImpl(`${LOCAL_SERVER}/health`, { signal: AbortSignal.timeout(3000), redirect: 'error' });
+    const data = (await res.json()) as { ok?: boolean; configured?: boolean };
+    return res.ok && data.ok === true && data.configured === true;
+  } catch {
+    return false;
+  }
 }
 
-/** Claude API (공식 SDK). 응답 형식은 structured outputs로 고정한다. */
-export async function analyzeBatchWithClaude(
-  emails: EmailInput[],
-  apiKey: string,
-  client: Anthropic = new Anthropic({
-    apiKey,
-    // 확장 프로그램 서비스 워커에서 직접 호출한다. 키는 사용자 본인 것이고 이 브라우저 저장소에만 있다.
-    dangerouslyAllowBrowser: true,
-    timeout: TIMEOUT_MS,
-  }),
-): Promise<EmailAnalysis[]> {
+/** 메일 한 묶음(AI_BATCH_SIZE 이하)을 로컬 서버를 거쳐 학교 AI로 분석한다. 실패하면 throw. */
+export async function analyzeBatchWithAI(emails: EmailInput[], fetchImpl: typeof fetch = fetch): Promise<EmailAnalysis[]> {
   const now = new Date();
-  const response = await client.beta.messages.create({
-    model: CLAUDE_MODEL,
-    max_tokens: 16000,
-    // 안전 분류기가 거절하면 서버가 다른 모델로 대신 처리한다.
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    // 분류·추출 작업이라 낮은 effort로 충분하고 응답이 빠르다.
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-    system: instructions(now),
-    messages: [{ role: 'user', content: userContent(emails) }],
-  });
-  if (response.stop_reason === 'refusal') throw new Error('Claude가 분석을 거절했습니다.');
-  if (response.stop_reason !== 'end_turn') throw new Error(`Claude 분석 응답이 완료되지 않았습니다 (${response.stop_reason}).`);
-  const text = response.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
-  return toAnalyses(parseJson(text), emails, now);
-}
-
-/** 학교 AI (POSTECH, OpenAI 호환 API). */
-export async function analyzeBatchWithSchool(
-  emails: EmailInput[],
-  apiKey: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<EmailAnalysis[]> {
-  const now = new Date();
-
-  const response = await fetchImpl(ENDPOINT, {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey },
-    body: JSON.stringify({
-      model: LLM,
-      stream: false,
-      response_format: { type: 'json_schema', json_schema: { name: 'email_triage', strict: true, schema: SCHEMA } },
-      messages: [
-        { role: 'system', content: instructions(now) },
-        { role: 'user', content: userContent(emails) },
-      ],
-    }),
-  });
-  if (!response.ok) throw new Error(`AI 분석 요청 실패 (HTTP ${response.status})`);
-
-  const data = (await response.json()) as {
-    choices?: { finish_reason?: string; message?: { content?: string } }[];
-  };
-  const choice = data.choices?.[0];
-  if (choice?.finish_reason !== 'stop') throw new Error('AI 분석 응답이 완료되지 않았습니다.');
-  return toAnalyses(parseJson(choice.message?.content ?? ''), emails, now);
+  let response: Response;
+  try {
+    response = await fetchImpl(`${LOCAL_SERVER}/analyze`, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ system: instructions(now), user: userContent(emails), schema: SCHEMA }),
+    });
+  } catch (e) {
+    throw new Error(`로컬 서버에 연결하지 못했습니다: ${String(e)}`);
+  }
+  const data = (await response.json().catch(() => ({}))) as { content?: unknown; error?: unknown };
+  if (!response.ok) throw new Error(`AI 분석 요청 실패 (HTTP ${response.status}): ${String(data.error ?? '')}`);
+  if (typeof data.content !== 'string') throw new Error('로컬 서버 응답 형식이 올바르지 않습니다.');
+  return toAnalyses(parseJson(data.content), emails, now);
 }

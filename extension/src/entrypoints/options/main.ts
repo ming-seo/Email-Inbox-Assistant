@@ -1,32 +1,41 @@
 import { browser } from '#imports';
 import './style.css';
 
-const ready = browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+const SERVER = 'http://127.0.0.1:8787';
+const status = document.querySelector<HTMLParagraphElement>('#status')!;
+const form = document.querySelector<HTMLFormElement>('#setup')!;
+const keyInput = document.querySelector<HTMLInputElement>('#key')!;
+const register = document.querySelector<HTMLButtonElement>('#register')!;
+const NOT_RUNNING = '로컬 서버에 연결할 수 없습니다. 배포 폴더의 시작 파일을 먼저 실행해 주세요.';
 
-/** 키 하나(학교·Claude)를 저장·삭제하는 폼을 연결한다. */
-function setupKeyForm(prefix: 'school' | 'claude', storageKey: 'schoolApiKey' | 'claudeApiKey', savedText: string) {
-  const field = document.querySelector<HTMLInputElement>(`#${prefix}-key`)!;
-  const status = document.querySelector<HTMLParagraphElement>(`#${prefix}-status`)!;
-
-  async function refresh() {
-    await ready;
-    const data = await browser.storage.local.get(storageKey);
-    status.textContent = data[storageKey] ? savedText : '저장된 API 키가 없습니다.';
-  }
-  void refresh().catch(() => { status.textContent = '설정을 불러오지 못했습니다.'; });
-
-  document.querySelector(`#${prefix}`)!.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const key = field.value.trim();
-    if (!key || /\s/.test(key)) { status.textContent = '공백 없이 API 키를 입력하세요.'; return; }
-    try { await ready; await browser.storage.local.set({ [storageKey]: key }); field.value = ''; await refresh(); }
-    catch { status.textContent = '키 저장에 실패했습니다. 다시 시도하세요.'; }
-  });
-  document.querySelector(`#${prefix}-remove`)!.addEventListener('click', async () => {
-    try { await ready; await browser.storage.local.remove(storageKey); field.value = ''; await refresh(); }
-    catch { status.textContent = '키 삭제에 실패했습니다.'; }
-  });
+async function check() {
+  try {
+    const res = await fetch(`${SERVER}/health`, { signal: AbortSignal.timeout(3000) });
+    const data = await res.json();
+    if (!res.ok || !data.ok) status.textContent = '서버 응답을 확인해 주세요.';
+    else if (data.configured) status.textContent = '학교 AI 연결됨. Outlook에서 사용하세요.';
+    else status.textContent = data.keySaved ? '서버가 중지되어 있습니다. 키를 다시 등록하거나 관리 화면에서 시작해 주세요.' : '아래에 학교 API 키를 등록해 주세요.';
+  } catch { status.textContent = NOT_RUNNING; }
 }
 
-setupKeyForm('school', 'schoolApiKey', 'API 키가 저장되어 있습니다. (연결 성공 여부는 질문 시 확인됩니다.)');
-setupKeyForm('claude', 'claudeApiKey', 'API 키가 저장되어 있습니다. Outlook을 새로고침하면 메일 분석에 쓰입니다.');
+// 키는 로컬 서버로만 보낸다. 서버가 학교 AI로 확인한 뒤 저장하고, 브라우저에는 남기지 않는다.
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const apiKey = keyInput.value.trim();
+  if (!apiKey) { status.textContent = '학교 API 키를 입력해 주세요.'; return; }
+  register.disabled = true; status.textContent = '학교 AI로 키를 확인하고 있어요…';
+  try {
+    const res = await fetch(`${SERVER}/setup`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apiKey }),
+      signal: AbortSignal.timeout(60000), redirect: 'error',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) { keyInput.value = ''; status.textContent = data.message || '학교 AI 연결 성공. Outlook에서 사용하세요.'; }
+    else status.textContent = data.error || `키 등록에 실패했습니다 (HTTP ${res.status}).`;
+  } catch { status.textContent = NOT_RUNNING; }
+  finally { register.disabled = false; }
+});
+
+document.querySelector('#check')!.addEventListener('click', () => void check());
+document.querySelector('#remove')!.addEventListener('click', async () => { await browser.storage.local.remove(['schoolApiKey', 'claudeApiKey']); status.textContent = '이전 브라우저 저장 키를 삭제했습니다.'; });
+void check();

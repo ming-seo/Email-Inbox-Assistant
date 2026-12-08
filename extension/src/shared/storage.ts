@@ -25,3 +25,22 @@ export const analysisCacheStore = storage.defineItem<Record<string, EmailAnalysi
 export const aiBackoffUntilStore = storage.defineItem<number>('local:aiBackoffUntil', {
   fallback: 0,
 });
+
+/** 챗봇 근거 메일. 원문을 다시 열 수 있을 만큼만 남긴다. */
+export interface ChatSource {
+  messageId: string;
+  subject: string;
+  sender: string;
+  conversationId?: string;
+}
+
+export interface ChatHistory {
+  messages: { role: 'user' | 'assistant'; content: string; sources?: ChatSource[] }[];
+  /** 마지막 답변이 참고한 범위 안내 */
+  scope: string;
+}
+
+/** 챗봇 대화 기록. 페이지를 새로고침해도 이어지고, 사용자가 새 대화를 누르면 지운다. */
+export const chatHistoryStore = storage.defineItem<ChatHistory>('local:chatHistory', {
+  fallback: { messages: [], scope: '' },
+});

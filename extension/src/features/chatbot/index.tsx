@@ -18,4 +18,9 @@ export async function mountChatbot(ctx: ContentScriptContext) {
     },
   });
   ui.mount();
+  // Shadow DOM 밖에서는 이벤트 대상이 입력칸이 아니라 호스트로 보여서, Outlook이 챗봇 입력을 단축키로 처리한다.
+  // 챗봇 안에서 누른 키는 호스트에서 멈춰 Outlook까지 올라가지 않게 한다. React는 그보다 안쪽에서 이미 처리했다.
+  for (const type of ['keydown', 'keyup', 'keypress'] as const) {
+    ui.shadowHost.addEventListener(type, (e) => e.stopPropagation());
+  }
 }

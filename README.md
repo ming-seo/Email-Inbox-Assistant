@@ -1,19 +1,27 @@
-## 챗봇: 개인 학교 API 키로 사용하기 (현재 방식)
+## 팀원용 자동 실행 버전
 
-별도 서버나 Render 배포가 필요 없습니다. 각 사용자가 POSTECH AI API 키를 발급받아 확장 프로그램의 설정 화면에서 입력합니다.
+팀장이 공유한 OS별 ZIP을 압축 해제한 뒤 시작 파일을 실행하세요. Node.js 설치, .env 편집, Render 가입이 필요 없습니다.
 
-1. 배포 ZIP을 압축 해제합니다.
-2. Chrome `chrome://extensions`에서 개발자 모드 → 압축해제된 확장 프로그램 로드 → `manifest.json`이 있는 폴더를 선택합니다.
-3. Outlook을 새로고침하고 AI → 연결 설정 → API 키 설정 열기에서 본인의 키를 저장합니다.
-4. Outlook으로 돌아가 질문합니다. 화면에 있는 제목·보낸 사람·미리보기와 대화가 학교 AI로 직접 전송됩니다. 본문 전체 및 첨부파일은 읽지 않습니다.
+1. Mac Apple Silicon / Mac Intel / Windows x64에 맞는 ZIP 전체를 압축 해제합니다.
+2. `Start-Chatbot.command`(Mac) 또는 `Start-Chatbot.bat`(Windows)를 실행합니다.
+3. 자동으로 열린 화면에서 본인의 학교 API 키를 입력하고 **챗봇 시작**을 누릅니다. 실제 학교 AI 연결이 성공한 뒤에 키를 저장합니다.
+4. Chrome의 `chrome://extensions`에서 개발자 모드를 켜고 **압축해제된 확장 프로그램 로드**로 배포 폴더의 `extension`을 선택합니다. 이전 확장 버전은 끄세요.
+5. Outlook을 새로고침하고 AI 버튼으로 질문합니다. 사용하는 동안 실행 창을 켜두세요.
 
-키는 해당 Chrome 프로필의 확장 프로그램 로컬 저장소에 저장하며 동기화하지 않습니다. 설정에서 삭제/교체할 수 있습니다. 키를 코드, ZIP 또는 GitHub에 넣지 마세요.
+다음부터는 시작 파일 실행 후 **챗봇 시작**만 누르면 됩니다. 설정 화면에서 중지, 키 삭제, 종료가 가능합니다. 키는 OS 사용자 설정 폴더의 `HCI Email Assistant/settings.json`에 저장되며 배포 파일에는 들어가지 않습니다. 암호화 금고는 아닙니다.
 
-개발자가 배포 ZIP을 만들 때: `extension`에서 `npm ci` 후 `npm run zip`. `.output`의 ZIP만 전달하면 팀원은 Node 설치나 빌드를 할 필요가 없습니다.
+학교 API에 메일 제목, 보낸 사람, 미리보기와 대화를 보냅니다. 전체 본문과 첨부파일은 읽지 않습니다.
 
-현재 챗봇은 확장 프로그램에서 학교 AI를 직접 호출하므로 `server/` 실행이 필요 없습니다.
+### 개발자
+
+`extension`에서 `npm ci && npm run build` 후 저장소 루트에서 `python3 scripts/package-launcher.py`를 실행하면 공식 Node.js 실행 파일을 체크섬으로 검증하여 OS별 ZIP을 `dist`에 생성합니다. GitHub 소스 ZIP 자체는 완성 설치 파일이 아닙니다.
+
+개발 실행: `node launcher/main.mjs`. 테스트: `node --test launcher/test/service.test.mjs server/test/chat.test.mjs`.
+
+OS별 실제 사용 검증: Mac Apple Silicon 실행 파일 확인, 로컬 HTTP 및 학교 API 연결 검증. Windows/Intel Mac 실기기 검증은 별도로 필요합니다. 배포 파일은 서명/공증하지 않아 OS가 실행 승인을 요구할 수 있습니다.
 
 ---
+
 
 # Email Inbox Assistant
 
